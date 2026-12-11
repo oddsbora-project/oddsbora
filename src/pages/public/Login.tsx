@@ -1,6 +1,8 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
+import EmailCodeStep from '@/components/auth/EmailCodeStep'
+import { sendAuthEmail } from '@/lib/authEmail'
 import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react'
 
 export default function Login() {
@@ -9,6 +11,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [needsVerify, setNeedsVerify] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -16,17 +19,50 @@ export default function Login() {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     setLoading(false)
     if (error) {
-      setError(error.message)
+      // Signed up but never entered the emailed code: send a fresh one and show the code screen.
+      if (/not confirmed/i.test(error.message)) {
+        const sendError = await sendAuthEmail('resend_signup', { email: email.trim() })
+        if (sendError) {
+          setError(sendError)
+          return
+        }
+        setNeedsVerify(true)
+        return
+      }
+      setError(/invalid login/i.test(error.message) ? 'Incorrect email or password.' : error.message)
       return
     }
+    goAfterLogin()
+  }
+
+  function goAfterLogin() {
     // If the user was redirected here from a specific page (e.g. /admin),
     // ProtectedRoute passes it via location.state.from — send them back
     // there instead of always dropping them on /dashboard.
     const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
     navigate(from ?? '/dashboard', { replace: true })
+  }
+
+  if (needsVerify) {
+    return (
+      <div className="relative min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-16 overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute -top-24 -left-16 w-72 h-72 rounded-full bg-signal-green/10 blur-3xl" />
+          <div className="absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-navy-950/5 blur-3xl" />
+        </div>
+        <EmailCodeStep
+          email={email.trim()}
+          onVerified={() => {
+            void sendAuthEmail('welcome')
+            goAfterLogin()
+          }}
+          onResend={() => sendAuthEmail('resend_signup', { email: email.trim() })}
+        />
+      </div>
+    )
   }
 
   return (
