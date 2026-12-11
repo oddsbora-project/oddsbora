@@ -2,6 +2,7 @@ import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { sendAuthEmail } from '@/lib/authEmail'
 import { useAuth } from '@/lib/auth-context'
 import { UserX, KeyRound, X, AlertCircle } from 'lucide-react'
 
@@ -22,19 +23,15 @@ export default function DeleteAccount() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Emails a one-time code to the user's own address.
-  // shouldCreateUser: false guarantees this can never create an account.
+  // Emails a one-time code to the signed-in user's own address (branded email via the auth-email function).
   async function sendCode() {
     if (!user?.email) return
     setError(null)
     setLoading(true)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: user.email,
-      options: { shouldCreateUser: false },
-    })
+    const message = await sendAuthEmail('delete')
     setLoading(false)
-    if (error) {
-      setError(error.message)
+    if (message) {
+      setError(message)
       return
     }
     setStep('verify')
