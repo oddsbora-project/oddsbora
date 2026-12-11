@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
+import { sendAuthEmail } from '@/lib/authEmail'
 import { Mail, Lock, Eye, EyeOff, KeyRound, AlertCircle, CheckCircle2 } from 'lucide-react'
 
 const MIN_PASSWORD_LENGTH = 6
@@ -19,16 +20,15 @@ export default function ForgotPassword() {
   const navigate = useNavigate()
 
   // Step 1: send a recovery code to the user's email.
-  // Requires the "Reset Password" email template in Supabase to use
-  // {{ .Token }} so it sends a code instead of a magic link.
+  // The branded email is sent by the `auth-email` edge function through Resend.
   async function handleRequestCode(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email)
+    const message = await sendAuthEmail('recovery', { email: email.trim() })
     setLoading(false)
-    if (error) {
-      setError(error.message)
+    if (message) {
+      setError(message)
       return
     }
     setStep('reset')
@@ -37,9 +37,9 @@ export default function ForgotPassword() {
   async function handleResendCode() {
     setError(null)
     setResending(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email)
+    const message = await sendAuthEmail('recovery', { email: email.trim() })
     setResending(false)
-    if (error) setError(error.message)
+    if (message) setError(message)
   }
 
   // Step 2: verify the emailed code, then set the new password.
@@ -59,13 +59,13 @@ export default function ForgotPassword() {
     setLoading(true)
 
     const { error: verifyError } = await supabase.auth.verifyOtp({
-      email,
-      token: code,
+      email: email.trim(),
+      token: code.trim(),
       type: 'recovery',
     })
     if (verifyError) {
       setLoading(false)
-      setError(verifyError.message)
+      setError('That code is invalid or has expired. Check it or request a new one.')
       return
     }
 
@@ -149,7 +149,8 @@ export default function ForgotPassword() {
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  maxLength={8}
                   placeholder="6-digit code"
                   className="w-full bg-white border border-black/10 rounded-xl px-3.5 py-2.5 text-sm text-navy-950 tracking-widest placeholder:text-slate-400 placeholder:tracking-normal outline-none transition-colors focus:border-signal-green focus:ring-2 focus:ring-signal-green/20"
                 />
