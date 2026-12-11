@@ -1,7 +1,8 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
-import { User, Mail, Lock, Eye, EyeOff, ShieldCheck, AlertCircle, MailCheck } from 'lucide-react'
+import { User, Mail, Lock, Eye, EyeOff, ShieldCheck, AlertCircle } from 'lucide-react'
+import EmailCodeStep from '@/components/auth/EmailCodeStep'
+import { sendAuthEmail } from '@/lib/authEmail'
 
 const MIN_PASSWORD_LENGTH = 6
 
@@ -36,21 +37,23 @@ export default function Register() {
     }
 
     setLoading(true)
-    const { error, data } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName } },
-    })
+    const message = await sendAuthEmail('signup', { email: email.trim(), password, full_name: fullName.trim() })
     setLoading(false)
-    if (error) {
-      setError(error.message)
+    if (message) {
+      setError(message)
       return
     }
-    if (data.session) {
-      navigate('/dashboard')
-    } else {
-      setDone(true)
-    }
+    setDone(true)
+  }
+
+  async function handleResend(): Promise<string | null> {
+    return sendAuthEmail('resend_signup', { email: email.trim() })
+  }
+
+  function handleVerified() {
+    // Fire-and-forget: the branded "You're in" welcome email.
+    void sendAuthEmail('welcome')
+    navigate('/dashboard', { replace: true })
   }
 
   if (done) {
@@ -60,17 +63,7 @@ export default function Register() {
           <div className="absolute -top-24 -left-16 w-72 h-72 rounded-full bg-signal-green/10 blur-3xl" />
           <div className="absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-navy-950/5 blur-3xl" />
         </div>
-        <div className="w-full max-w-sm text-center">
-          <div className="w-12 h-12 rounded-2xl bg-signal-green/10 flex items-center justify-center mx-auto mb-4">
-            <MailCheck size={22} className="text-signal-green" />
-          </div>
-          <div className="glass-panel-light rounded-3xl shadow-sm border border-black/5 p-6">
-            <h1 className="text-xl font-display font-bold text-navy-950 mb-2">Check your email</h1>
-            <p className="text-slate-500 text-sm">
-              We sent a confirmation link to <span className="font-semibold text-navy-950">{email}</span>. Open it to activate your account.
-            </p>
-          </div>
-        </div>
+        <EmailCodeStep email={email.trim()} onVerified={handleVerified} onResend={handleResend} />
       </div>
     )
   }
