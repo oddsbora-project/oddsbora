@@ -1,7 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/lib/auth-context'
 import Layout from '@/components/Layout'
-import AppLayout from '@/components/AppLayout'
+import GuestRoute from '@/components/GuestRoute'
+import RedirectHome from '@/components/RedirectHome'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import AdminRoute from '@/components/AdminRoute'
 import AdminLayout from '@/components/AdminLayout'
@@ -24,7 +25,6 @@ import CookiePolicy from '@/pages/public/CookiePolicy'
 import AccountDeleted from '@/pages/public/AccountDeleted'
 
 import Performance from '@/pages/app/Performance'
-import Favorites from '@/pages/app/Favorites'
 import Notifications from '@/pages/app/Notifications'
 import Profile from '@/pages/app/Profile'
 import Subscription from '@/pages/app/Subscription'
@@ -46,7 +46,7 @@ export default function App() {
     <AuthProvider>
       <CookieConsentBanner />
       <Routes>
-        {/* Public Routes */}
+        {/* One shell for everyone: public pages and member pages look and navigate the same */}
         <Route element={<Layout />}>
           <Route index element={<Landing />} />
           <Route path="features" element={<Features />} />
@@ -56,31 +56,35 @@ export default function App() {
           <Route path="news/:id" element={<NewsDetail />} />
           <Route path="about" element={<About />} />
           <Route path="responsible-use" element={<ResponsibleUse />} />
-          <Route path="login" element={<Login />} />
-          <Route path="register" element={<Register />} />
-          <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="privacy-policy" element={<PrivacyPolicy />} />
           <Route path="terms-of-service" element={<TermsOfService />} />
           <Route path="cookie-policy" element={<CookiePolicy />} />
           <Route path="account-deleted" element={<AccountDeleted />} />
-        </Route>
+          <Route path="welcome" element={<RedirectHome />} />
 
-        {/* Protected App Routes */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<AppLayout />}>
-            <Route path="dashboard" element={<Navigate to="/markets" replace />} />
-            <Route path="matches" element={<Navigate to="/markets" replace />} />
-            <Route path="matches/:id" element={<Navigate to="/markets" replace />} />
-            <Route path="signals" element={<Navigate to="/markets" replace />} />
-            <Route path="analysis" element={<Navigate to="/markets" replace />} />
+          <Route element={<GuestRoute />}>
+            <Route path="login" element={<Login />} />
+            <Route path="register" element={<Register />} />
+            <Route path="forgot-password" element={<ForgotPassword />} />
+          </Route>
+
+          {/* Retired pages: Markets is the single place for matches and signals */}
+          {['dashboard', 'matches', 'matches/:id', 'signals', 'analysis', 'favorites'].map((p) => (
+            <Route key={p} path={p} element={<Navigate to="/markets" replace />} />
+          ))}
+
+          {/* Member pages (sign-in required) */}
+          <Route element={<ProtectedRoute />}>
             <Route path="performance" element={<Performance />} />
-            <Route path="favorites" element={<Favorites />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="profile" element={<Profile />} />
             <Route path="subscription" element={<Subscription />} />
             <Route path="delete-account" element={<DeleteAccount />} />
           </Route>
+        </Route>
 
+        {/* Admin area (admins only) */}
+        <Route element={<ProtectedRoute />}>
           {/* Protected Admin Routes */}
           <Route element={<AdminRoute />}>
             <Route element={<AdminLayout />}>
