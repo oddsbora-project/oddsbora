@@ -53,7 +53,7 @@ export default function Register() {
   function handleVerified() {
     // Fire-and-forget: the branded "You're in" welcome email.
     void sendAuthEmail('welcome')
-    navigate('/dashboard', { replace: true })
+    navigate('/welcome', { replace: true })
   }
 
   if (done) {
