@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/lib/auth-context'
 import Layout from '@/components/Layout'
 import AppLayout from '@/components/AppLayout'
@@ -23,11 +23,6 @@ import TermsOfService from '@/pages/public/TermsOfService'
 import CookiePolicy from '@/pages/public/CookiePolicy'
 import AccountDeleted from '@/pages/public/AccountDeleted'
 
-import Dashboard from '@/pages/app/Dashboard'
-import Matches from '@/pages/app/Matches'
-import MatchDetail from '@/pages/app/MatchDetail'
-import Signals from '@/pages/app/Signals'
-import Analysis from '@/pages/app/Analysis'
 import Performance from '@/pages/app/Performance'
 import Favorites from '@/pages/app/Favorites'
 import Notifications from '@/pages/app/Notifications'
@@ -41,6 +36,8 @@ import AdminTips from '@/pages/admin/Tips'
 import AdminOdds from '@/pages/admin/Odds'
 import AdminPredictions from '@/pages/admin/Predictions'
 import AdminUsers from '@/pages/admin/Users'
+import AdminDesk from '@/pages/admin/Desk'
+import AdminTeam from '@/pages/admin/Team'
 import AdminAudit from '@/pages/admin/Audit'
 
 export default function App() {
@@ -70,11 +67,11 @@ export default function App() {
         {/* Protected App Routes */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="matches" element={<Matches />} />
-            <Route path="matches/:id" element={<MatchDetail />} />
-            <Route path="signals" element={<Signals />} />
-            <Route path="analysis" element={<Analysis />} />
+            <Route path="dashboard" element={<Navigate to="/markets" replace />} />
+            <Route path="matches" element={<Navigate to="/markets" replace />} />
+            <Route path="matches/:id" element={<Navigate to="/markets" replace />} />
+            <Route path="signals" element={<Navigate to="/markets" replace />} />
+            <Route path="analysis" element={<Navigate to="/markets" replace />} />
             <Route path="performance" element={<Performance />} />
             <Route path="favorites" element={<Favorites />} />
             <Route path="notifications" element={<Notifications />} />
@@ -87,6 +84,8 @@ export default function App() {
           <Route element={<AdminRoute />}>
             <Route element={<AdminLayout />}>
               <Route path="admin" element={<AdminOverview />} />
+              <Route path="admin/desk" element={<AdminDesk />} />
+              <Route path="admin/team" element={<AdminTeam />} />
               <Route path="admin/matches" element={<AdminMatches />} />
               <Route path="admin/tips" element={<AdminTips />} />
               <Route path="admin/odds" element={<AdminOdds />} />
