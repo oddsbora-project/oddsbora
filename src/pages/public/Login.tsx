@@ -39,11 +39,9 @@ export default function Login() {
   }
 
   function goAfterLogin() {
-    // If the user was redirected here from a specific page (e.g. /admin),
-    // ProtectedRoute passes it via location.state.from — send them back
-    // there instead of always dropping them on /dashboard.
-    const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
-    navigate(from ?? '/dashboard', { replace: true })
+    // /welcome picks the right landing page: back to where they were headed (if any),
+    // the admin area for admins, otherwise Markets.
+    navigate('/welcome', { replace: true, state: location.state })
   }
 
   if (needsVerify) {
