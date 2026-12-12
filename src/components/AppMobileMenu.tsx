@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  X, Home, ListChecks, Radio, FlaskConical, LineChart as LineChartIcon,
-  Star, Bell, User, CreditCard, ShieldCheck, LogOut, Info, ShieldQuestion, ChevronRight, Trash2,
+  X, BarChart3, Newspaper, LineChart as LineChartIcon, Bell, User, CreditCard, ShieldCheck, LogOut, Info, ShieldQuestion, ChevronRight, Trash2,
 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { useRole } from '@/lib/useRole'
 import { useAuth } from '@/lib/auth-context'
 
 interface AppMobileMenuProps {
@@ -13,15 +12,12 @@ interface AppMobileMenuProps {
 }
 
 const MENU_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: Home, bg: 'bg-signal-green/10', fg: 'text-signal-green' },
-  { to: '/matches', label: 'Matches', icon: ListChecks, bg: 'bg-sky-500/10', fg: 'text-sky-500' },
-  { to: '/signals', label: 'Signals', icon: Radio, bg: 'bg-signal-yellow/10', fg: 'text-signal-yellow' },
-  { to: '/analysis', label: 'Analysis Centre', icon: FlaskConical, bg: 'bg-violet-500/10', fg: 'text-violet-500' },
-  { to: '/performance', label: 'Performance', icon: LineChartIcon, bg: 'bg-signal-green/10', fg: 'text-signal-green' },
-  { to: '/favorites', label: 'Favorites', icon: Star, bg: 'bg-signal-yellow/10', fg: 'text-signal-yellow' },
+  { to: '/markets', label: 'Markets', icon: BarChart3, bg: 'bg-signal-green/10', fg: 'text-signal-green' },
+  { to: '/performance', label: 'Track record', icon: LineChartIcon, bg: 'bg-sky-500/10', fg: 'text-sky-500' },
+  { to: '/news', label: 'News', icon: Newspaper, bg: 'bg-violet-500/10', fg: 'text-violet-500' },
   { to: '/notifications', label: 'Notifications', icon: Bell, bg: 'bg-sky-500/10', fg: 'text-sky-500' },
   { to: '/profile', label: 'Profile', icon: User, bg: 'bg-violet-500/10', fg: 'text-violet-500' },
-  { to: '/subscription', label: 'Subscription', icon: CreditCard, bg: 'bg-signal-green/10', fg: 'text-signal-green' },
+  { to: '/subscription', label: 'Membership', icon: CreditCard, bg: 'bg-signal-green/10', fg: 'text-signal-green' },
 ]
 
 const INFO_ITEMS = [
@@ -36,15 +32,8 @@ const LEGAL_LINKS = [
 ]
 
 export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
-  const { user, signOut } = useAuth()
-  const [isAdmin, setIsAdmin] = useState(false)
-
-  useEffect(() => {
-    if (!user) return
-    supabase.from('profiles').select('role').eq('id', user.id).maybeSingle().then(({ data }) => {
-      setIsAdmin(data?.role === 'admin')
-    })
-  }, [user])
+  const { signOut } = useAuth()
+  const { isAdmin } = useRole()
 
   // Drives the staggered item entrance below. Runs fresh each time the
   // panel opens, so the animation replays instead of only firing once.
@@ -119,7 +108,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
                 <span className="menu-icon-chip bg-signal-yellow/10">
                   <ShieldCheck size={18} className="text-signal-yellow" />
                 </span>
-                Admin
+                Admin area
               </span>
               <ChevronRight size={16} className="text-signal-yellow/40" />
             </Link>
