@@ -66,7 +66,7 @@ export default function CookiePolicy() {
   return (
     <LegalPageLayout
       title="Cookie Policy"
-      lastUpdated="28 September 2026"
+      lastUpdated="12 December 2026"
       intro={
         <>
           This Cookie Policy explains how <Brand /> uses cookies and similar technologies, and the choices
@@ -157,8 +157,8 @@ export default function CookiePolicy() {
       <H2 id="contact">Contact</H2>
       <P>
         Questions about our use of cookies can be sent to{' '}
-        <a href="mailto:cookies@oddsbora.com" className="text-signal-green font-semibold hover:underline">
-          cookies@oddsbora.com
+        <a href="mailto:cookies@oddsbora.co.ke" className="text-signal-green font-semibold hover:underline">
+          cookies@oddsbora.co.ke
         </a>
         .
       </P>
