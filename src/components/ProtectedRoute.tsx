@@ -15,7 +15,7 @@ export default function ProtectedRoute() {
 
   // Remember where the user was trying to go (e.g. /admin) so Login.tsx
   // can send them back there after they sign in, instead of always
-  // dropping them on /dashboard.
+  // dropping them on the default page.
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />
   return <Outlet />
 }
