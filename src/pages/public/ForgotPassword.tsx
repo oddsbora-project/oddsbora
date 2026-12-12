@@ -76,7 +76,7 @@ export default function ForgotPassword() {
       return
     }
 
-    navigate('/dashboard', { replace: true })
+    navigate('/welcome', { replace: true })
   }
 
   return (
