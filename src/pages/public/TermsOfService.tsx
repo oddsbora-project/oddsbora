@@ -89,7 +89,7 @@ export default function TermsOfService() {
   return (
     <LegalPageLayout
       title="Terms of Service"
-      lastUpdated="28 September 2026"
+      lastUpdated="12 December 2026"
       intro={
         <>
           These Terms of Service ('Terms') govern your access to and use of OddsBora (the 'Service'). The Service is
@@ -124,6 +124,11 @@ export default function TermsOfService() {
         publicly available market odds for informational and educational purposes only.
       </Callout>
       <P>
+        Analyses on the Service are generated with the help of artificial intelligence using information gathered
+        from web sources, and are reviewed by us before publication. They may contain errors or be out of date, and
+        odds can change at any time. Always check current odds with the bookmaker. <Key>No outcome is guaranteed.</Key>
+      </P>
+      <P>
         Model probabilities, "edge" indicators, confidence labels, and related content are outputs of a statistical
         model and are provided <Key>"as is"</Key>, without any guarantee of accuracy or outcome. Past performance
         of the model is not indicative of future results. Nothing on the Service constitutes financial,
@@ -144,9 +149,8 @@ export default function TermsOfService() {
       <Table
         head={['Plan', 'Price', 'Access period']}
         rows={[
-          ['Free', 'KES 0', 'Ongoing, with limited features'],
-          ['Weekly', 'KES 60', '7 days from purchase'],
-          ['Monthly', 'KES 200', '30 days from purchase'],
+          ['BORA OPEN', 'KES 0', 'Ongoing. Up to 3 public match analyses per day'],
+          ['BORA EDGE', 'KES 59', '7 days. All published match analyses (up to 6 per day), full reports and the members-only archive'],
         ]}
       />
       <UL>
@@ -156,11 +160,11 @@ export default function TermsOfService() {
           We do not store your M-Pesa PIN or wallet credentials.
         </li>
         <li>
-          <Lead>Access period.</Lead> A paid plan gives you access to paid features for the period you have paid
-          for. When that period ends, your account returns to the Free plan unless you purchase again.
+          <Lead>Access period.</Lead> BORA EDGE gives you access to its features for the period you have paid
+          for. When that period ends, your account returns to BORA OPEN unless you purchase again. BORA EDGE access may also be granted by us manually.
         </li>
         <li>
-          <Lead>Free plan.</Lead> Features included in the Free plan are limited and may change from time to time.
+          <Lead>BORA OPEN.</Lead> BORA OPEN is free. Its features are limited and may change from time to time. The number of analyses published each day is a maximum, not a promise: on some days fewer, or none, may be published.
         </li>
         <li>
           <Lead>Price changes.</Lead> We may change plan prices. Changes apply only to purchases made after the
@@ -292,8 +296,8 @@ export default function TermsOfService() {
       <P>
         <Brand /> is a sole proprietorship in Kenya. The business operates remotely and does not maintain a public
         physical address. Questions about these Terms can be sent to{' '}
-        <a href="mailto:terms@oddsbora.com" className="text-signal-green font-semibold hover:underline">
-          terms@oddsbora.com
+        <a href="mailto:terms@oddsbora.co.ke" className="text-signal-green font-semibold hover:underline">
+          terms@oddsbora.co.ke
         </a>
         .
       </P>
