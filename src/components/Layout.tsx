@@ -1,29 +1,47 @@
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import MobileMenu from './MobileMenu'
+import AppMobileMenu from './AppMobileMenu'
 import PublicBottomNav from './PublicBottomNav'
 import KenyaFlagBadge from './KenyaFlagBadge'
-import OddsBoraLogo from './OddsBoraLogo' // Import the new component
+import OddsBoraLogo from './OddsBoraLogo'
+import { useAuth } from '@/lib/auth-context'
+import { useRole } from '@/lib/useRole'
 
+// One shell for the whole site. Signed-out visitors and signed-in members see the same
+// header, tabs and pages; only the account links and the menu change.
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const { user, signOut } = useAuth()
+  const { isAdmin } = useRole()
 
   return (
     <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
       <header className="sticky top-0 z-40 pt-3 px-3">
         <div className="nav-pill-light header-logo-in">
           <Link to="/" className="flex items-center">
-            {/* New borderless logo */}
             <OddsBoraLogo variant="light" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm text-navy-950/70">
-            <Link to="/features" className="hover:text-navy-950 transition">Features</Link>
-            <Link to="/how-it-works" className="hover:text-navy-950 transition">How It Works</Link>
             <Link to="/markets" className="hover:text-navy-950 transition">Markets</Link>
-            <Link to="/pricing" className="hover:text-navy-950 transition">Pricing</Link>
-            <Link to="/login" className="hover:text-navy-950 transition">Log in</Link>
-            <Link to="/register" className="btn-primary text-sm py-2 px-4">Get Started</Link>
+            <Link to="/news" className="hover:text-navy-950 transition">News</Link>
+            {user ? (
+              <>
+                <Link to="/performance" className="hover:text-navy-950 transition">Track record</Link>
+                <Link to="/subscription" className="hover:text-navy-950 transition">Plan</Link>
+                <Link to="/profile" className="hover:text-navy-950 transition">Profile</Link>
+                {isAdmin && <Link to="/admin" className="font-semibold text-amber-700 hover:text-amber-800 transition">Admin</Link>}
+                <button onClick={signOut} className="text-navy-950/50 hover:text-navy-950 transition">Log out</button>
+              </>
+            ) : (
+              <>
+                <Link to="/features" className="hover:text-navy-950 transition">Features</Link>
+                <Link to="/how-it-works" className="hover:text-navy-950 transition">How It Works</Link>
+                <Link to="/login" className="hover:text-navy-950 transition">Log in</Link>
+                <Link to="/register" className="btn-primary text-sm py-2 px-4">Get Started</Link>
+              </>
+            )}
           </nav>
 
           <div className="md:hidden">
@@ -42,7 +60,9 @@ export default function Layout() {
       </footer>
 
       <PublicBottomNav onMenuClick={() => setMenuOpen(true)} />
-      <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+      {user
+        ? <AppMobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+        : <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />}
     </div>
   )
 }
