@@ -80,7 +80,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalPageLayout
       title="Privacy Policy"
-      lastUpdated="28 September 2026"
+      lastUpdated="12 December 2026"
       intro={
         <>
           This Privacy Policy explains how <Brand /> ('we', 'us', 'our') collects, uses, discloses, and protects
@@ -109,7 +109,7 @@ export default function PrivacyPolicy() {
         <li><Lead>Legal / trading name:</Lead> <Brand /> (a sole proprietorship registered in Kenya)</li>
         <li><Lead>Registered address:</Lead> OddsBora operates remotely and does not maintain a public physical address.</li>
         <li><Lead>ODPC registration number:</Lead> <Key>Not yet registered.</Key> This section will be updated with our registration number once registration with the ODPC is complete.</li>
-        <li><Lead>Data Protection Officer contact:</Lead> <Key>dpo@oddsbora.com</Key></li>
+        <li><Lead>Data Protection Officer contact:</Lead> <Key>dpo@oddsbora.co.ke</Key></li>
       </UL>
       <P>
         Under Section 18 of the Act, data controllers processing personal data (other than for purely personal or
@@ -123,7 +123,7 @@ export default function PrivacyPolicy() {
         head={['Category', 'Examples']}
         rows={[
           ['Account data', 'Full name, email address, password (stored as a salted hash, never in plain text), username'],
-          ['Profile & preference data', 'Country, favorite teams/leagues, notification preferences, subscription tier'],
+          ['Profile & preference data', 'Country, favorite teams/leagues, notification preferences, plan (BORA OPEN or BORA EDGE) and membership dates'],
           ['Usage data', 'Pages viewed, matches favorited, features used, device/browser type, approximate location inferred from IP address'],
           ['Communications data', 'Support requests, correspondence with us, audit logs of admin actions (for staff accounts only)'],
           ['Payment data', 'Subscription/billing status for M-Pesa or SmartPay wallet payments. Wallet PINs and credentials are handled directly by those providers and are never stored on our servers.'],
@@ -173,7 +173,7 @@ export default function PrivacyPolicy() {
           currently including Supabase (database, authentication) and Cloudflare (hosting, content delivery).
           These providers are contractually restricted from using your data for their own purposes.
         </li>
-        <li><Lead>Sports-data and odds providers</Lead>, to the extent needed to generate match and market content — this does not typically involve your personal data.</li>
+        <li><Lead>AI and web-research providers</Lead>, used to research and analyse public match information. Only public match information (team names, competitions and kickoff times) is sent to them. Your personal data is not sent.</li>
         <li><Lead>Payment providers</Lead> (M-Pesa, SmartPay), to process payments for paid plans.</li>
         <li><Lead>Regulators or law enforcement</Lead>, where we are legally compelled to disclose data.</li>
         <li><Lead>A successor entity</Lead>, in the event of a change in how the business is structured or operated, subject to equivalent privacy protections.</li>
@@ -269,8 +269,8 @@ export default function PrivacyPolicy() {
       <H2 id="contact">Contact & Complaints</H2>
       <P>
         If you have questions about this Privacy Policy or wish to exercise your rights, contact us at:{' '}
-        <a href="mailto:privacy@oddsbora.com" className="text-signal-green font-semibold hover:underline">
-          privacy@oddsbora.com
+        <a href="mailto:privacy@oddsbora.co.ke" className="text-signal-green font-semibold hover:underline">
+          privacy@oddsbora.co.ke
         </a>
         .
       </P>
