@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus } from 'lucide-react'
+import { Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus, Download } from 'lucide-react'
 
 // ── Types ───────────────────────────────────────────────────────────────
 type MatchRef = { kickoff_at: string; home: { name: string }; away: { name: string }; league: { name: string } }
@@ -56,8 +56,8 @@ export default function Desk() {
 
   const say = (ok: boolean, text: string) => setMsg({ ok, text })
 
-  async function engine(action: string, job_id?: string) {
-    const { data, error } = await supabase.functions.invoke('analysis-engine', { body: { action, job_id } })
+  async function engine(action: string, job_id?: string, extra: Record<string, unknown> = {}) {
+    const { data, error } = await supabase.functions.invoke('analysis-engine', { body: { action, job_id, ...extra } })
     if (error) {
       let detail = error.message
       try { const b = await (error as unknown as { context: Response }).context.json(); if (b?.error) detail = b.error } catch { /* keep default */ }
@@ -125,6 +125,8 @@ export default function Desk() {
           <p className="text-xs text-signal-yellow mt-2">Web research is failing, so reports are produced without live research and flagged. Check billing on the Google AI project.</p>
         )}
       </div>
+
+      <ProviderFixtures engine={engine} onDone={(m, ok) => { say(ok, m); load() }} onQueued={runQueue} />
 
       <NewFixture onDone={(m, ok) => { say(ok, m); load() }} onQueued={runQueue} />
 
@@ -284,7 +286,8 @@ function NewFixture({ onDone, onQueued }: { onDone: (m: string, ok: boolean) => 
 
   return (
     <form onSubmit={submit} className={card}>
-      <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-3">New fixture</p>
+      <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-1">New fixture (manual)</p>
+      <p className="text-xs text-white/40 mb-3">Use this only for matches outside the football-data.org list. Manual fixtures have no verified statistics, so their reports are flagged.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <input required placeholder="League (e.g. Premier League)" value={f.league} onChange={set('league')} className={input} />
         <input placeholder="Country (optional)" value={f.country} onChange={set('country')} className={input} />
@@ -310,5 +313,94 @@ function NewFixture({ onDone, onQueued }: { onDone: (m: string, ok: boolean) => 
         {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add and analyse
       </button>
     </form>
+  )
+}
+
+interface PFixture { id: number; kickoff: string; competition: string; code: string; home: string; away: string; home_crest: string | null; away_crest: string | null }
+const emptyOdds = { bookmaker: '', h: '', d: '', a: '', over: '', under: '', yes: '', no: '' }
+
+function ProviderFixtures({ engine, onDone, onQueued }: {
+  engine: (action: string, job_id?: string, extra?: Record<string, unknown>) => Promise<Record<string, unknown>>
+  onDone: (m: string, ok: boolean) => void; onQueued: () => void
+}) {
+  const [list, setList] = useState<PFixture[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [open, setOpen] = useState<number | null>(null)
+  const [odds, setOdds] = useState(emptyOdds)
+  const [working, setWorking] = useState<number | null>(null)
+  const setO = (k: keyof typeof emptyOdds) => (e: { target: { value: string } }) => setOdds((s) => ({ ...s, [k]: e.target.value }))
+
+  async function load() {
+    setLoading(true)
+    try { const r = await engine('fixtures', undefined, { days: 3 }); setList((r.fixtures as PFixture[]) ?? []) }
+    catch (e) { onDone((e as Error).message, false) }
+    setLoading(false)
+  }
+
+  async function importIt(f: PFixture) {
+    setWorking(f.id)
+    try {
+      const hasOdds = [odds.h, odds.d, odds.a, odds.over, odds.under, odds.yes, odds.no].some((v) => v.trim())
+      if (hasOdds && !odds.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
+      const r = await engine('import', undefined, { fd_match_id: f.id, submit: false })
+      const matchId = r.match_id as string
+      if (hasOdds) {
+        const { error } = await supabase.rpc('admin_set_odds', { p_match: matchId, p_bookmaker: odds.bookmaker, p_home: num(odds.h), p_draw: num(odds.d), p_away: num(odds.a), p_over: num(odds.over), p_under: num(odds.under), p_yes: num(odds.yes), p_no: num(odds.no) })
+        if (error) throw new Error('Fixture imported, but odds were rejected: ' + error.message)
+      }
+      const { error: se } = await supabase.rpc('admin_submit_analysis', { p_match: matchId, p_markets: null, p_reanalyze: false })
+      if (se && !/already/i.test(se.message)) throw new Error('Fixture imported, but the analysis could not be queued: ' + se.message)
+      setOdds(emptyOdds); setOpen(null)
+      onDone(`${f.home} v ${f.away} imported and queued.`, true)
+      onQueued()
+    } catch (e) { onDone((e as Error).message, false) }
+    setWorking(null)
+  }
+
+  return (
+    <div className={card}>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <p className="text-xs font-mono uppercase tracking-wide text-white/50">Fixtures from football-data.org</p>
+        <button disabled={loading} onClick={load} className={`${btn} bg-signal-green text-navy-950`}>
+          {loading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {list ? 'Refresh' : 'Load next 3 days'}
+        </button>
+      </div>
+      <p className="text-xs text-white/40 mb-3">Importing brings in the real teams, crests and competition, and lets the engine fetch verified form, standings and head-to-head. Pick the matches you want analysed.</p>
+      {list && list.length === 0 && <p className="text-sm text-white/40">No upcoming matches in your covered competitions.</p>}
+      <div className="space-y-2">
+        {list?.map((f) => (
+          <div key={f.id} className="rounded-lg bg-navy-950 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                {f.home_crest && <img src={f.home_crest} alt="" className="w-5 h-5 object-contain" />}
+                <span className="font-semibold truncate">{f.home}</span><span className="text-white/30">v</span>
+                {f.away_crest && <img src={f.away_crest} alt="" className="w-5 h-5 object-contain" />}
+                <span className="font-semibold truncate">{f.away}</span>
+              </span>
+              <span className="text-xs text-white/40">{f.code} · {fmt(f.kickoff)}</span>
+              <button onClick={() => setOpen(open === f.id ? null : f.id)} className={`${btn} bg-white/10`}>{open === f.id ? 'Close' : 'Select'}</button>
+            </div>
+            {open === f.id && (
+              <div className="mt-3">
+                <p className="text-xs text-white/50 mb-2">Odds (optional but needed for an edge; decimal, from a named bookmaker).</p>
+                <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                  <input placeholder="Bookmaker" value={odds.bookmaker} onChange={setO('bookmaker')} className={`${input} col-span-3 sm:col-span-7`} />
+                  <input inputMode="decimal" placeholder="Home" value={odds.h} onChange={setO('h')} className={input} />
+                  <input inputMode="decimal" placeholder="Draw" value={odds.d} onChange={setO('d')} className={input} />
+                  <input inputMode="decimal" placeholder="Away" value={odds.a} onChange={setO('a')} className={input} />
+                  <input inputMode="decimal" placeholder="Over 2.5" value={odds.over} onChange={setO('over')} className={input} />
+                  <input inputMode="decimal" placeholder="Under 2.5" value={odds.under} onChange={setO('under')} className={input} />
+                  <input inputMode="decimal" placeholder="BTTS yes" value={odds.yes} onChange={setO('yes')} className={input} />
+                  <input inputMode="decimal" placeholder="BTTS no" value={odds.no} onChange={setO('no')} className={input} />
+                </div>
+                <button disabled={working === f.id} onClick={() => importIt(f)} className={`${btn} bg-signal-green text-navy-950 mt-3 !px-4 !py-2 text-sm`}>
+                  {working === f.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Import and analyse
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
