@@ -96,7 +96,7 @@ function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?
   const [sources, setSources] = useState<Source[]>([])
   const [loading, setLoading] = useState(false)
   const m = r.match
-  const finished = m.status === 'FINISHED' && m.home_score != null && m.away_score != null
+  const finished = (m.status === 'FINISHED' || m.status === 'LIVE') && m.home_score != null && m.away_score != null
 
   async function toggle() {
     const next = !open
@@ -277,6 +277,16 @@ export default function Markets() {
   }, [])
 
   useEffect(() => { loadAround(day) }, [day, loadAround])
+  // Live centre: refresh about every 60s while a match in view is live or should be in play.
+  const liveNow = useMemo(() => Object.values(reports).some((r) => {
+    const t = new Date(r.match.kickoff_at).getTime()
+    return r.match.status === 'LIVE' || (r.match.status === 'SCHEDULED' && t < Date.now() && Date.now() - t < 3 * 3600_000)
+  }), [reports])
+  useEffect(() => {
+    if (!liveNow) return
+    const id = setInterval(() => { if (!document.hidden) loadAround(day) }, 60_000)
+    return () => clearInterval(id)
+  }, [liveNow, day, loadAround])
   useEffect(() => {
     supabase.rpc('user_tier').then(({ data }) => { if (data === 'BORA_EDGE') setTier('BORA_EDGE') })
     supabase.rpc('performance_centre').then(({ data }) => { if (data) setPerf(data as Perf) })
