@@ -27,6 +27,20 @@ export default function AdminResults() {
   }, [])
   useEffect(() => { load() }, [load])
 
+  async function syncFromProvider() {
+    setBusy('sync'); setMsg(null)
+    const { data, error } = await supabase.functions.invoke('analysis-engine', { body: { action: 'sync_results' } })
+    setBusy(null)
+    if (error) {
+      let detail = error.message
+      try { const b = await (error as unknown as { context: Response }).context.json(); if (b?.error) detail = b.error } catch { /* keep default */ }
+      setMsg(detail); return
+    }
+    const r = data as { checked: number; settled: number; waiting: number }
+    setMsg(r.checked === 0 ? 'No imported matches are ready to check yet.' : `Checked ${r.checked}: ${r.settled} settled, ${r.waiting} still waiting for a final result.`)
+    load()
+  }
+
   async function settle(id: string, status: 'FINISHED' | 'POSTPONED' | 'CANCELLED') {
     const s = scores[id]
     if (status === 'FINISHED' && (!s || s.h === '' || s.a === '')) { setMsg('Enter both final scores first.'); return }
@@ -43,7 +57,10 @@ export default function AdminResults() {
   return (
     <div className="max-w-3xl">
       <h1 className="text-xl font-bold text-white mb-1">Results</h1>
-      <p className="text-white/50 text-sm mb-4">Enter the verified final score for each finished match. Picks are settled automatically and feed the public Track record.</p>
+      <p className="text-white/50 text-sm mb-3">Matches imported from football-data.org can be settled automatically once they finish. For any other match, enter the verified final score yourself. Settled picks feed the public Track record.</p>
+      <button disabled={busy === 'sync'} onClick={syncFromProvider} className="mb-4 rounded-lg bg-signal-green text-navy-950 font-semibold text-sm px-4 py-2 disabled:opacity-50">
+        {busy === 'sync' ? 'Checking…' : 'Check results automatically'}
+      </button>
       {msg && <p className="mb-4 rounded-xl bg-navy-900 border border-navy-700 p-3 text-sm text-white/80">{msg}</p>}
       {rows === null && <p className="text-white/40 text-sm">Loading…</p>}
       {rows?.length === 0 && <p className="text-white/50 text-sm rounded-xl bg-navy-900 border border-navy-700 p-4">Nothing is waiting for a result.</p>}
