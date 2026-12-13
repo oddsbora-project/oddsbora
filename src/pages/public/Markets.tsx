@@ -5,6 +5,7 @@ import {
   TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
   ChevronDown, Lock, ExternalLink, Sparkles, Flame, ArrowRight,
 } from 'lucide-react'
+import { useRole } from '@/lib/useRole'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -43,7 +44,7 @@ interface Report {
     home: Team; away: Team; league: { name: string; country: string | null; logo_url: string | null } | null
   }
 }
-interface Details { reasoning: string | null; supporting_stats: { key_factors?: string[]; research_notes?: string | null; sections?: Sections } | null; uncertainties: string[] | null }
+interface Details { extended: { deep_dive?: { title: string; body: string }[] } | null; reasoning: string | null; supporting_stats: { key_factors?: string[]; research_notes?: string | null; sections?: Sections } | null; uncertainties: string[] | null }
 interface Source { id: string; kind: string; title: string | null; url: string | null }
 interface Perf { settled: number; won: number; lost: number; voided: number; published: number; roi_stakes: number; roi_profit: number | null; current_streak: { type: string; len: number } | null }
 
@@ -56,6 +57,50 @@ const SECTION_LABELS: [string, string][] = [
 ]
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false })
 const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`)
+
+const STYLE = `
+@keyframes mk-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes mk-sheen { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes mk-live { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.35); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
+@keyframes mk-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes mk-drift { 0%,100% { transform: translate(0,0); } 50% { transform: translate(18px,-12px); } }
+.mk-rise { animation: mk-rise .55s cubic-bezier(.22,1,.36,1) both; }
+.mk-live-card { animation: mk-live 2.4s ease-in-out infinite; }
+.mk-pop { animation: mk-pop .45s cubic-bezier(.22,1,.36,1) both; }
+.mk-sheen { background: linear-gradient(100deg, transparent 30%, rgba(34,197,94,.14) 50%, transparent 70%); background-size: 200% 100%; animation: mk-sheen 3.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .mk-rise, .mk-live-card, .mk-pop, .mk-sheen { animation: none !important; } }
+`
+
+// Clock estimated from kick-off (the free data feed has no match minute). Half-time is assumed to be about 15 minutes.
+function liveClock(kickoffIso: string, nowMs: number): string {
+  const e = Math.floor((nowMs - new Date(kickoffIso).getTime()) / 60000)
+  if (e < 1) return "1'"
+  if (e <= 45) return `${e}'`
+  if (e <= 47) return "45+'"
+  if (e <= 62) return 'HT'
+  const m = e - 15
+  return m > 90 ? "90+'" : `${m}'`
+}
+function useNow(active: boolean, every = 30_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setNow(Date.now()), every)
+    return () => clearInterval(id)
+  }, [active, every])
+  return now
+}
+function useCountUp(target: number | null, ms = 900) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (target == null) return
+    let raf = 0; const t0 = performance.now()
+    const tick = (n: number) => { const t = Math.min(1, (n - t0) / ms); setV(target * (1 - Math.pow(1 - t, 3))); if (t < 1) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms])
+  return v
+}
 
 function Crest({ team, size = 28 }: { team: Team; size?: number }) {
   const [broken, setBroken] = useState(false)
@@ -72,10 +117,21 @@ function Crest({ team, size = 28 }: { team: Team; size?: number }) {
 
 function StatusChip({ r, result }: { r: Report; result?: string }) {
   const m = r.match
+  const now = useNow(m.status === 'LIVE')
+  const clock = liveClock(m.kickoff_at, now)
+  if (m.status === 'LIVE' && (result === 'WON' || result === 'LOST')) {
+    const won = result === 'WON'
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className={`mk-pop text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${won ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{won ? 'Won' : 'Lost'}</span>
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /><span className="tabular-nums">{clock}</span></span>
+      </span>
+    )
+  }
   if (result === 'WON') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Won</span>
   if (result === 'LOST') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700">Lost</span>
   if (result === 'VOID') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Void</span>
-  if (m.status === 'LIVE') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600 animate-pulse">Live</span>
+  if (m.status === 'LIVE') return <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />Live <span className="tabular-nums">{clock}</span></span>
   if (m.status === 'POSTPONED' || m.status === 'CANCELLED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">{m.status.toLowerCase()}</span>
   if (m.status === 'FINISHED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Full time</span>
   return null
@@ -90,7 +146,7 @@ function Metric({ label, value, tone = 'text-navy-950' }: { label: string; value
   )
 }
 
-function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?: string }) {
+function ReportCard({ r, isEdge, result, index, isAdmin }: { r: Report; isEdge: boolean; result?: string; index: number; isAdmin: boolean }) {
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<Details | null>(null)
   const [sources, setSources] = useState<Source[]>([])
@@ -104,7 +160,7 @@ function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?
     if (next && isEdge && !details && !loading) {
       setLoading(true)
       const [d, s] = await Promise.all([
-        supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties').eq('report_id', r.id).maybeSingle(),
+        supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties, extended').eq('report_id', r.id).maybeSingle(),
         supabase.from('research_sources').select('id, kind, title, url').eq('report_id', r.id),
       ])
       setDetails((d.data as Details) ?? null)
@@ -115,7 +171,8 @@ function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?
 
   const sections = details?.supporting_stats?.sections
   return (
-    <article className="rounded-2xl bg-white border border-black/10 shadow-sm overflow-hidden">
+    <article style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}
+      className={`mk-rise rounded-2xl bg-white border shadow-sm overflow-hidden transition-shadow hover:shadow-md ${m.status === 'LIVE' ? 'border-red-200 mk-live-card' : 'border-black/10'}`}>
       <div className="px-4 pt-3 pb-3">
         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="flex items-center gap-1.5 min-w-0">
@@ -133,15 +190,18 @@ function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?
             <div key={i} className="flex items-center gap-2.5">
               <Crest team={t} />
               <span className="font-semibold text-navy-950 flex-1 truncate">{t.name}</span>
-              {finished && <span className="font-bold text-navy-950 tabular-nums">{s}</span>}
+              {finished && <span className={`font-bold tabular-nums ${m.status === 'LIVE' ? 'text-red-600 text-xl' : 'text-navy-950 text-lg'}`}>{s}</span>}
             </div>
           ))}
         </div>
 
-        <div className="mt-3 rounded-xl bg-slate-50 border border-black/5 px-3 py-2.5">
+        <div className={`mt-3 rounded-xl border px-3 py-2.5 transition-colors ${result === 'WON' ? 'bg-emerald-50 border-emerald-200' : result === 'LOST' ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-black/5'}`}>
           <div className="flex items-center justify-between gap-2 mb-2">
             <p className="text-sm font-semibold text-signal-green truncate">{r.featured_selection ?? 'No featured selection'}</p>
-            {r.visibility === 'MEMBERS_ONLY' && <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full shrink-0">Bora Edge</span>}
+            <span className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-violet-100 text-violet-700 px-2 py-0.5 rounded-full">Admin view</span>}
+              {r.visibility === 'MEMBERS_ONLY' ? <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full">Bora Edge</span> : isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Bora Open</span>}
+            </span>
           </div>
           {r.featured_selection ? (
             <div className="grid grid-cols-4 gap-2">
@@ -197,7 +257,23 @@ function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?
               <div className="h-16 rounded-xl bg-black/5 animate-pulse" />
             ) : (
               <>
-                {details?.reasoning && <p className="text-slate-600 leading-relaxed">{details.reasoning}</p>}
+                {!!details?.extended?.deep_dive?.length ? (
+                  <div>
+                    <p className="font-display font-bold text-navy-950 mb-2 flex items-center gap-1.5"><Sparkles size={14} className="text-signal-green" /> Deep analysis</p>
+                    <ol className="relative border-l-2 border-signal-green/30 ml-2 space-y-4">
+                      {details.extended.deep_dive.map((d, i) => (
+                        <li key={i} className="mk-rise pl-4 relative" style={{ animationDelay: `${i * 60}ms` }}>
+                          <span className="absolute -left-[9px] top-0.5 w-4 h-4 rounded-full bg-white border-2 border-signal-green text-[8px] font-bold text-signal-green flex items-center justify-center">{i + 1}</span>
+                          <p className="font-semibold text-navy-950 text-[13px]">{d.title}</p>
+                          <p className="text-slate-600 leading-relaxed mt-0.5">{d.body}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : details?.reasoning && <p className="text-slate-600 leading-relaxed whitespace-pre-line">{details.reasoning}</p>}
+                {!!details?.extended?.deep_dive?.length && details?.reasoning && (
+                  <div className="rounded-xl bg-slate-50 border border-black/5 p-3"><p className="text-xs font-semibold text-navy-950 mb-1">How the numbers were reached</p><p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{details.reasoning}</p></div>
+                )}
                 {!!details?.supporting_stats?.key_factors?.length && (
                   <div><p className="font-semibold text-navy-950 mb-1">Key supporting factors</p>
                     <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul></div>
@@ -252,6 +328,7 @@ export default function Markets() {
   const [perf, setPerf] = useState<Perf | null>(null)
   const [error, setError] = useState<string | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
+  const { isAdmin } = useRole()
 
   // Fetch the selected day plus three days either side, so the date strip can show where analyses exist.
   const loadAround = useCallback(async (k: string) => {
@@ -303,7 +380,7 @@ export default function Markets() {
 
   const dayReports = byDay[day] ?? []
   const isLoading = loadedFor !== day
-  const isEdge = tier === 'BORA_EDGE'
+  const isEdge = tier === 'BORA_EDGE' || isAdmin
   const isArchive = day < TODAY
   const strip = useMemo(() => Array.from({ length: 9 }, (_, i) => shiftKey(day < TODAY || day > PUBLISH_END ? day : TODAY, i - 3)), [day])
 
@@ -314,29 +391,36 @@ export default function Markets() {
   }
 
   const label = (k: string) => (k === TODAY ? 'Today' : k === shiftKey(TODAY, 1) ? 'Tomorrow' : k === shiftKey(TODAY, -1) ? 'Yesterday' : keyToDate(k).toLocaleDateString('en-KE', { weekday: 'short', timeZone: TZ }))
-  const hitRate = perf && perf.settled > 0 ? `${Math.round((perf.won / perf.settled) * 1000) / 10}%` : '—'
-  const roi = perf && perf.roi_stakes > 0 && perf.roi_profit != null ? `${sign(Math.round((perf.roi_profit / perf.roi_stakes) * 1000) / 10)}%` : '—'
+
+  const hitN = perf && perf.settled > 0 ? (perf.won / perf.settled) * 100 : null
+  const roiN = perf && perf.roi_stakes > 0 && perf.roi_profit != null ? (perf.roi_profit / perf.roi_stakes) * 100 : null
+  const cPub = useCountUp(perf ? perf.published : null), cSet = useCountUp(perf ? perf.settled : null), cHit = useCountUp(hitN), cRoi = useCountUp(roiN)
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 fade-up">
-      <div className="mb-5">
-        <p className="inline-flex items-center gap-1.5 text-xs font-display font-semibold uppercase tracking-[0.18em] bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent mb-1">
+      <style>{STYLE}</style>
+      <div className="relative mb-5 overflow-hidden rounded-3xl bg-navy-950 text-white p-5 sm:p-6">
+        <div className="pointer-events-none absolute -top-16 -right-10 h-48 w-48 rounded-full bg-signal-green/25 blur-[60px]" style={{ animation: 'mk-drift 9s ease-in-out infinite' }} />
+        <div className="pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-sky-500/20 blur-[60px]" style={{ animation: 'mk-drift 12s ease-in-out infinite reverse' }} />
+        <div className="relative">
+        <p className="inline-flex items-center gap-1.5 text-xs font-display font-semibold uppercase tracking-[0.18em] bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent mb-1 [&>svg]:text-emerald-400">
           <Sparkles size={14} className="text-emerald-600" /> Intelligence centre
         </p>
-        <h1 className="text-2xl md:text-3xl font-display font-bold text-navy-950">Clearer insights. One match at a time.</h1>
-        <p className="text-slate-600 text-sm mt-1">Researched analysis with the model's probability set against the market's. Every analysis is reviewed before it goes live.</p>
+        <h1 className="text-2xl md:text-3xl font-display font-bold text-white">Clearer insights. One match at a time.</h1>
+        <p className="text-white/60 text-sm mt-1">Researched analysis with the model's probability set against the market's. Every analysis is reviewed before it goes live.</p>
+        </div>
       </div>
 
       {/* Overview */}
       <Link to="/performance" className="block mb-5 group">
         <div className="grid grid-cols-4 gap-2">
           {[
-            { i: <Target size={13} />, l: 'Published', v: perf ? String(perf.published) : '—', t: 'text-sky-500' },
-            { i: <ShieldCheck size={13} />, l: 'Settled', v: perf ? String(perf.settled) : '—', t: 'text-amber-500' },
-            { i: <TrendingUp size={13} />, l: 'Hit rate', v: hitRate, t: 'text-signal-green' },
-            { i: <Flame size={13} />, l: 'ROI', v: roi, t: 'text-violet-500' },
+            { i: <Target size={13} />, l: 'Published', v: perf ? String(Math.round(cPub)) : '—', t: 'text-sky-500' },
+            { i: <ShieldCheck size={13} />, l: 'Settled', v: perf ? String(Math.round(cSet)) : '—', t: 'text-amber-500' },
+            { i: <TrendingUp size={13} />, l: 'Hit rate', v: hitN != null ? `${Math.round(cHit * 10) / 10}%` : '—', t: 'text-signal-green' },
+            { i: <Flame size={13} />, l: 'ROI', v: roiN != null ? `${sign(Math.round(cRoi * 10) / 10)}%` : '—', t: 'text-violet-500' },
           ].map((s) => (
-            <div key={s.l} className="rounded-xl bg-white border border-black/10 p-2.5 shadow-sm">
+            <div key={s.l} className="mk-rise rounded-xl bg-white border border-black/10 p-2.5 shadow-sm transition-transform group-hover:-translate-y-0.5" style={{ animationDelay: `${['Published', 'Settled', 'Hit rate', 'ROI'].indexOf(s.l) * 80}ms` }}>
               <div className={`flex items-center gap-1 ${s.t} text-[10px] font-mono uppercase tracking-wide`}>{s.i}{s.l}</div>
               <p className="text-lg font-bold text-navy-950 leading-tight mt-0.5">{s.v}</p>
             </div>
@@ -366,7 +450,7 @@ export default function Markets() {
             const future = k > PUBLISH_END
             return (
               <button key={k} data-active={active} onClick={() => pickDay(k)} disabled={future && !list.length}
-                className={`snap-center shrink-0 w-[70px] rounded-2xl border py-2 text-center transition-all disabled:opacity-40 ${active ? 'bg-navy-950 text-white border-navy-950 shadow-md' : 'bg-white text-slate-500 border-black/10'}`}>
+                className={`snap-center shrink-0 w-[70px] rounded-2xl border py-2 text-center transition-all duration-300 active:scale-95 disabled:opacity-40 ${active ? 'bg-navy-950 text-white border-navy-950 shadow-md -translate-y-0.5' : 'bg-white text-slate-500 border-black/10'}`}>
                 <span className={`block text-[10px] uppercase font-semibold ${active ? 'text-signal-green' : 'text-slate-400'}`}>{label(k)}</span>
                 <span className="block text-lg font-bold leading-tight">{keyToDate(k).toLocaleDateString('en-KE', { day: 'numeric', timeZone: TZ })}</span>
                 <span className="block text-[10px] opacity-70">{keyToDate(k).toLocaleDateString('en-KE', { month: 'short', timeZone: TZ })}</span>
@@ -407,7 +491,7 @@ export default function Markets() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">{dayReports.map((r) => <ReportCard key={r.id} r={r} isEdge={isEdge} result={results[r.id]} />)}</div>
+        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isEdge={isEdge} isAdmin={isAdmin} index={i} result={results[r.id]} />)}</div>
       )}
 
       {!isEdge && !isLoading && (
@@ -423,7 +507,7 @@ export default function Markets() {
       <div className="mt-8 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
         <h3 className="font-display font-bold text-navy-950 text-sm mb-1">How these are made</h3>
         <p className="text-slate-600 text-xs leading-relaxed">
-          Each analysis starts with research from cited web sources. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are never changed. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
+          Each analysis starts with verified match data (form, standings, goals, head-to-head) and recent team news. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are never changed. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
         </p>
       </div>
       <p className="text-[11px] text-slate-400 text-center mt-5">
