@@ -38,6 +38,7 @@ import AdminPredictions from '@/pages/admin/Predictions'
 import AdminUsers from '@/pages/admin/Users'
 import AdminDesk from '@/pages/admin/Desk'
 import AdminTeam from '@/pages/admin/Team'
+import AdminResults from '@/pages/admin/Results'
 import AdminMembers from '@/pages/admin/Members'
 import AdminAudit from '@/pages/admin/Audit'
 
@@ -91,6 +92,7 @@ export default function App() {
               <Route path="admin" element={<AdminOverview />} />
               <Route path="admin/desk" element={<AdminDesk />} />
               <Route path="admin/team" element={<AdminTeam />} />
+              <Route path="admin/results" element={<AdminResults />} />
               <Route path="admin/members" element={<AdminMembers />} />
               <Route path="admin/matches" element={<AdminMatches />} />
               <Route path="admin/tips" element={<AdminTips />} />
