@@ -1,33 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import {
-  TrendingUp, Target, ShieldCheck, BarChart3, Calendar as CalendarIcon, AlertCircle, Clock,
-  ChevronDown, Lock, ExternalLink, Sparkles,
+  TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
+  ChevronDown, Lock, ExternalLink, Sparkles, Flame, ArrowRight,
 } from 'lucide-react'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
+const DAY_MS = 86_400_000
 const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d) // YYYY-MM-DD
-
-// Rolling 3-day window, Nairobi calendar days (today, tomorrow, day after)
-const DAYS = [0, 1, 2].map((i) => new Date(Date.now() + i * 86_400_000))
-const DAY_KEYS = DAYS.map(dayKey)
+const keyToDate = (k: string) => new Date(`${k}T12:00:00+03:00`)
+const shiftKey = (k: string, n: number) => dayKey(new Date(keyToDate(k).getTime() + n * DAY_MS))
+const dayStart = (k: string) => new Date(`${k}T00:00:00+03:00`).toISOString()
+const TODAY = dayKey(new Date())
+const PUBLISH_END = shiftKey(TODAY, 2) // rolling 3-day publishing window
 
 function initialDay(): string {
-  if (getCookieConsent()?.functional !== true) return DAY_KEYS[0]
-  try {
-    const saved = localStorage.getItem(DATE_PREF_STORAGE_KEY)
-    return saved && DAY_KEYS.includes(saved) ? saved : DAY_KEYS[0]
-  } catch { return DAY_KEYS[0] }
+  if (getCookieConsent()?.functional !== true) return TODAY
+  try { return localStorage.getItem(DATE_PREF_STORAGE_KEY) || TODAY } catch { return TODAY }
 }
 
+type Sections = Partial<Record<string, { text?: string; items?: string[] } | null>>
+interface Team { name: string; logo_url: string | null }
 interface Report {
   id: string
   visibility: 'PUBLIC' | 'MEMBERS_ONLY'
-  predicted_outcome: string
   prob_home: number; prob_draw: number; prob_away: number
-  featured_market: string | null
   featured_selection: string | null
   featured_model_prob: number | null
   featured_market_prob: number | null
@@ -40,26 +39,64 @@ interface Report {
   researched_at: string | null
   published_at: string
   match: {
-    kickoff_at: string
-    home: { name: string }
-    away: { name: string }
-    league: { name: string }
+    id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null
+    home: Team; away: Team; league: { name: string; country: string | null; logo_url: string | null } | null
   }
 }
-interface Details { reasoning: string | null; supporting_stats: { key_factors?: string[] } | null; uncertainties: string[] | null }
+interface Details { reasoning: string | null; supporting_stats: { key_factors?: string[]; research_notes?: string | null; sections?: Sections } | null; uncertainties: string[] | null }
 interface Source { id: string; kind: string; title: string | null; url: string | null }
-interface Perf { published: number; settled: number; won: number; roi: number | null }
+interface Perf { settled: number; won: number; lost: number; voided: number; published: number; roi_stakes: number; roi_profit: number | null; current_streak: { type: string; len: number } | null }
 
 const CONF: Record<string, string> = { HIGH: 'bg-emerald-50 text-emerald-700', MEDIUM: 'bg-amber-50 text-amber-700', LOW: 'bg-slate-100 text-slate-600' }
 const RISK: Record<string, string> = { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', VERY_HIGH: 'Very high', INSUFFICIENT_DATA: 'Insufficient data' }
-const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: TZ })
+const SECTION_LABELS: [string, string][] = [
+  ['form', 'Recent form'], ['h2h', 'Head-to-head'], ['standings', 'League standings'], ['home_away', 'Home and away performance'],
+  ['goals', 'Goals statistics'], ['xg', 'Expected goals (xG)'], ['btts', 'Both teams to score'], ['overs', 'Over 1.5 and Over 2.5'],
+  ['injuries', 'Injuries and suspensions'], ['lineups', 'Expected or confirmed lineups'], ['tactics', 'Tactical considerations'],
+]
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false })
 const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
-function ReportCard({ r, isEdge }: { r: Report; isEdge: boolean }) {
+function Crest({ team, size = 28 }: { team: Team; size?: number }) {
+  const [broken, setBroken] = useState(false)
+  const initials = team.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()
+  if (team.logo_url && !broken) {
+    return <img src={team.logo_url} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} className="object-contain shrink-0" style={{ width: size, height: size }} />
+  }
+  return (
+    <span className="shrink-0 rounded-full bg-navy-950 text-white font-bold flex items-center justify-center" style={{ width: size, height: size, fontSize: size * 0.36 }}>
+      {initials}
+    </span>
+  )
+}
+
+function StatusChip({ r, result }: { r: Report; result?: string }) {
+  const m = r.match
+  if (result === 'WON') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Won</span>
+  if (result === 'LOST') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700">Lost</span>
+  if (result === 'VOID') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Void</span>
+  if (m.status === 'LIVE') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600 animate-pulse">Live</span>
+  if (m.status === 'POSTPONED' || m.status === 'CANCELLED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">{m.status.toLowerCase()}</span>
+  if (m.status === 'FINISHED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Full time</span>
+  return null
+}
+
+function Metric({ label, value, tone = 'text-navy-950' }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
+      <p className={`text-base font-bold leading-tight ${tone}`}>{value}</p>
+    </div>
+  )
+}
+
+function ReportCard({ r, isEdge, result }: { r: Report; isEdge: boolean; result?: string }) {
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<Details | null>(null)
   const [sources, setSources] = useState<Source[]>([])
   const [loading, setLoading] = useState(false)
+  const m = r.match
+  const finished = m.status === 'FINISHED' && m.home_score != null && m.away_score != null
 
   async function toggle() {
     const next = !open
@@ -76,277 +113,312 @@ function ReportCard({ r, isEdge }: { r: Report; isEdge: boolean }) {
     }
   }
 
-  const edge = r.edge
+  const sections = details?.supporting_stats?.sections
   return (
-    <div className="rounded-2xl bg-white border border-black/5 shadow-sm overflow-hidden">
-      <div className="p-5">
-        <div className="flex items-start justify-between gap-3 mb-1">
-          <div className="min-w-0">
-            <p className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-1">{r.match.league?.name}</p>
-            <p className="font-bold text-navy-950 text-lg leading-snug">
-              {r.match.home.name} <span className="text-slate-400 font-normal text-sm">vs</span> {r.match.away.name}
-            </p>
+    <article className="rounded-2xl bg-white border border-black/10 shadow-sm overflow-hidden">
+      <div className="px-4 pt-3 pb-3">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span className="flex items-center gap-1.5 min-w-0">
+            {m.league?.logo_url && <img src={m.league.logo_url} alt="" className="w-4 h-4 object-contain" loading="lazy" />}
+            <span className="font-mono uppercase tracking-wide truncate">{m.league?.name}{m.league?.country ? ` · ${m.league.country}` : ''}</span>
+          </span>
+          <span className="flex items-center gap-2 shrink-0">
+            <StatusChip r={r} result={result} />
+            <span className="flex items-center gap-1"><Clock size={11} />{fmtTime(m.kickoff_at)} EAT</span>
+          </span>
+        </div>
+
+        <div className="mt-2.5 space-y-1.5">
+          {[{ t: m.home, s: m.home_score }, { t: m.away, s: m.away_score }].map(({ t, s }, i) => (
+            <div key={i} className="flex items-center gap-2.5">
+              <Crest team={t} />
+              <span className="font-semibold text-navy-950 flex-1 truncate">{t.name}</span>
+              {finished && <span className="font-bold text-navy-950 tabular-nums">{s}</span>}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 rounded-xl bg-slate-50 border border-black/5 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-sm font-semibold text-signal-green truncate">{r.featured_selection ?? 'No featured selection'}</p>
+            {r.visibility === 'MEMBERS_ONLY' && <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full shrink-0">Bora Edge</span>}
           </div>
-          <div className="text-right shrink-0">
-            <p className="flex items-center gap-1 text-xs text-slate-500 justify-end"><Clock size={12} /> {fmtTime(r.match.kickoff_at)}</p>
-            {r.visibility === 'MEMBERS_ONLY' && (
-              <span className="inline-block mt-1 text-[10px] font-semibold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full">BORA EDGE</span>
+          {r.featured_selection ? (
+            <div className="grid grid-cols-4 gap-2">
+              <Metric label="Model" value={r.featured_model_prob != null ? `${r.featured_model_prob}%` : '—'} tone="text-signal-green" />
+              <Metric label="Market" value={r.featured_market_prob != null ? `${r.featured_market_prob}%` : '—'} />
+              <Metric label="Edge" value={r.edge != null ? `${sign(r.edge)} pts` : '—'} tone={r.edge != null && r.edge > 0 ? 'text-emerald-600' : 'text-slate-500'} />
+              <Metric label="Odds" value={r.featured_odds != null ? String(r.featured_odds) : '—'} />
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No odds were available, so no edge is shown.</p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mt-2.5 text-xs">
+          <span className={`font-semibold px-2.5 py-0.5 rounded-full ${CONF[r.confidence]}`}>{r.confidence.toLowerCase()} confidence</span>
+          <span className="text-slate-500">Risk: {RISK[r.risk] ?? r.risk}</span>
+          <span className="ml-auto text-slate-400 text-[11px]">Published {new Date(r.published_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', timeZone: TZ })} {fmtTime(r.published_at)}</span>
+        </div>
+      </div>
+
+      <button onClick={toggle} aria-expanded={open}
+        className="w-full flex items-center justify-between px-4 py-2.5 text-sm font-semibold text-navy-950 bg-black/[0.03] hover:bg-black/5 transition-colors border-t border-black/5">
+        <span>Full intelligence report</span>
+        <ChevronDown size={16} className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      <div className={`grid transition-all duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="overflow-hidden">
+          <div className="px-4 py-4 border-t border-black/5 text-sm space-y-4">
+            <p className="text-slate-600 leading-relaxed">{r.editorial_summary || r.summary}</p>
+
+            <div>
+              <div className="flex h-2.5 rounded-full overflow-hidden bg-black/5">
+                <div className="bg-signal-green" style={{ width: `${r.prob_home}%` }} />
+                <div className="bg-slate-300" style={{ width: `${r.prob_draw}%` }} />
+                <div className="bg-sky-400" style={{ width: `${r.prob_away}%` }} />
+              </div>
+              <div className="flex justify-between text-xs text-slate-500 mt-1.5 gap-2">
+                <span className="truncate">{m.home.name} {r.prob_home}%</span><span>Draw {r.prob_draw}%</span><span className="truncate text-right">{m.away.name} {r.prob_away}%</span>
+              </div>
+            </div>
+
+            {!isEdge ? (
+              <div className="rounded-xl bg-navy-950 text-white p-4 flex items-start gap-3">
+                <Lock size={18} className="text-signal-green shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Full reasoning, match statistics, key factors and sources are part of BORA EDGE.</p>
+                  <p className="text-white/60 text-xs mt-1">KSh 59 for 7 days. Every published match, up to 6 a day, plus the members-only archive.</p>
+                  <Link to={'/subscription'} className="inline-block mt-3 text-xs font-semibold bg-signal-green text-navy-950 px-4 py-2 rounded-full">See BORA EDGE</Link>
+                </div>
+              </div>
+            ) : loading ? (
+              <div className="h-16 rounded-xl bg-black/5 animate-pulse" />
+            ) : (
+              <>
+                {details?.reasoning && <p className="text-slate-600 leading-relaxed">{details.reasoning}</p>}
+                {!!details?.supporting_stats?.key_factors?.length && (
+                  <div><p className="font-semibold text-navy-950 mb-1">Key supporting factors</p>
+                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul></div>
+                )}
+                {!!details?.uncertainties?.length && (
+                  <div><p className="font-semibold text-navy-950 mb-1">What could invalidate this prediction</p>
+                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.uncertainties.map((f, i) => <li key={i}>{f}</li>)}</ul></div>
+                )}
+                <div>
+                  <p className="font-semibold text-navy-950 mb-2">Match data</p>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {SECTION_LABELS.map(([k, label]) => {
+                      const s = sections?.[k]
+                      const has = !!(s && (s.text || s.items?.length))
+                      return (
+                        <div key={k} className="rounded-xl border border-black/5 bg-slate-50 p-3">
+                          <p className="text-xs font-semibold text-navy-950">{label}</p>
+                          {has ? (
+                            <>
+                              {s?.text && <p className="text-xs text-slate-600 mt-1 leading-relaxed">{s.text}</p>}
+                              {s?.items && <ul className="list-disc pl-4 text-xs text-slate-600 mt-1 space-y-0.5">{s.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                            </>
+                          ) : <p className="text-xs text-slate-400 mt-1">Not available for this analysis.</p>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+                {sources.length > 0 ? (
+                  <div><p className="font-semibold text-navy-950 mb-1">Research references</p>
+                    <ul className="space-y-1">{sources.map((s) => (
+                      <li key={s.id} className="text-slate-600">
+                        {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-signal-green hover:underline break-all">{s.title || s.url} <ExternalLink size={12} /></a> : <span>{s.title}</span>}
+                      </li>))}</ul></div>
+                ) : <p className="text-xs text-slate-400">No verified research references were available for this analysis.</p>}
+                {r.researched_at && <p className="text-xs text-slate-400">Research verified {new Date(r.researched_at).toLocaleString('en-KE', { timeZone: TZ })} EAT</p>}
+              </>
             )}
           </div>
         </div>
-
-        {r.featured_selection && (
-          <p className="text-signal-green font-semibold text-sm mt-2">{r.featured_selection}</p>
-        )}
-        <p className="text-slate-600 text-sm leading-relaxed mt-2">{r.editorial_summary || r.summary}</p>
-
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mt-4">
-          {r.featured_model_prob != null && (
-            <div><p className="text-xs text-slate-400">Model</p><p className="text-xl font-bold text-signal-green">{r.featured_model_prob}%</p></div>
-          )}
-          {r.featured_market_prob != null && (
-            <div><p className="text-xs text-slate-400">Market</p><p className="text-xl font-bold text-navy-950">{r.featured_market_prob}%</p></div>
-          )}
-          {edge != null && (
-            <div><p className="text-xs text-slate-400">Edge</p><p className={`text-xl font-bold ${edge > 0 ? 'text-emerald-600' : 'text-slate-500'}`}>{sign(edge)} pts</p></div>
-          )}
-          {r.featured_odds != null && (
-            <div><p className="text-xs text-slate-400">Odds</p><p className="text-xl font-bold text-navy-950">{r.featured_odds}</p></div>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${CONF[r.confidence]}`}>{r.confidence.toLowerCase()} confidence</span>
-            <span className="text-xs text-slate-500">Risk: {RISK[r.risk] ?? r.risk}</span>
-          </div>
-        </div>
-        {r.featured_selection == null && (
-          <p className="text-xs text-slate-400 mt-3">No odds were available for this match, so no edge is shown.</p>
-        )}
       </div>
-
-      <button onClick={toggle} className="w-full flex items-center justify-between px-5 py-3 text-sm font-semibold text-navy-950 bg-black/[0.03] hover:bg-black/5 transition-colors">
-        <span>Full report</span>
-        <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-
-      {open && (
-        <div className="px-5 py-5 border-t border-black/5 text-sm">
-          <div className="mb-4">
-            <div className="flex h-2.5 rounded-full overflow-hidden bg-black/5">
-              <div className="bg-signal-green" style={{ width: `${r.prob_home}%` }} />
-              <div className="bg-slate-300" style={{ width: `${r.prob_draw}%` }} />
-              <div className="bg-sky-400" style={{ width: `${r.prob_away}%` }} />
-            </div>
-            <div className="flex justify-between text-xs text-slate-500 mt-1.5">
-              <span>{r.match.home.name} {r.prob_home}%</span><span>Draw {r.prob_draw}%</span><span>{r.match.away.name} {r.prob_away}%</span>
-            </div>
-          </div>
-
-          {!isEdge ? (
-            <div className="rounded-xl bg-navy-950 text-white p-4 flex items-start gap-3">
-              <Lock size={18} className="text-signal-green shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Full reasoning, key factors and sources are part of BORA EDGE.</p>
-                <p className="text-white/60 text-xs mt-1">KSh 59 for 7 days. Every published match, up to 6 a day, plus the members-only archive.</p>
-                <Link to="/subscription" className="inline-block mt-3 text-xs font-semibold bg-signal-green text-navy-950 px-4 py-2 rounded-full">See BORA EDGE</Link>
-              </div>
-            </div>
-          ) : loading ? (
-            <div className="h-16 rounded-xl bg-black/5 animate-pulse" />
-          ) : (
-            <div className="space-y-4">
-              {details?.reasoning && <p className="text-slate-600 leading-relaxed">{details.reasoning}</p>}
-              {!!details?.supporting_stats?.key_factors?.length && (
-                <div>
-                  <p className="font-semibold text-navy-950 mb-1">Key factors</p>
-                  <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul>
-                </div>
-              )}
-              {!!details?.uncertainties?.length && (
-                <div>
-                  <p className="font-semibold text-navy-950 mb-1">What could make this wrong</p>
-                  <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.uncertainties.map((f, i) => <li key={i}>{f}</li>)}</ul>
-                </div>
-              )}
-              {sources.length > 0 && (
-                <div>
-                  <p className="font-semibold text-navy-950 mb-1">Sources</p>
-                  <ul className="space-y-1">
-                    {sources.map((s) => (
-                      <li key={s.id} className="text-slate-600">
-                        {s.url ? (
-                          <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-signal-green hover:underline">
-                            {s.title || s.url} <ExternalLink size={12} />
-                          </a>
-                        ) : (<span>{s.title}</span>)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {r.researched_at && <p className="text-xs text-slate-400">Researched {new Date(r.researched_at).toLocaleString('en-KE', { timeZone: TZ })} (EAT)</p>}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    </article>
   )
 }
 
 export default function Markets() {
   const [day, setDay] = useState<string>(initialDay)
-  const [reports, setReports] = useState<Report[] | null>(null)
+  const [reports, setReports] = useState<Record<string, Report>>({})
+  const [results, setResults] = useState<Record<string, string>>({})
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [tier, setTier] = useState<'BORA_OPEN' | 'BORA_EDGE'>('BORA_OPEN')
   const [perf, setPerf] = useState<Perf | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const stripRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      const from = new Date(Date.now() - 86_400_000).toISOString()
-      const to = new Date(Date.now() + 4 * 86_400_000).toISOString()
-      const [rep, t, pr] = await Promise.all([
-        supabase
-          .from('analysis_reports')
-          .select(`id, visibility, predicted_outcome, prob_home, prob_draw, prob_away, featured_market, featured_selection,
-            featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary,
-            researched_at, published_at,
-            match:matches!inner(kickoff_at, home:teams!matches_home_team_id_fkey(name), away:teams!matches_away_team_id_fkey(name), league:leagues(name))`)
-          .eq('is_current', true)
-          .not('published_at', 'is', null)
-          .gte('match.kickoff_at', from)
-          .lte('match.kickoff_at', to),
-        supabase.rpc('user_tier'),
-        supabase.from('predictions').select('settlement_result, odds_at_publication').not('report_id', 'is', null),
-      ])
-      if (cancelled) return
-      if (rep.error) { setError(rep.error.message); setReports([]) } else {
-        const rows = ((rep.data ?? []) as unknown as Report[]).sort((a, b) => a.match.kickoff_at.localeCompare(b.match.kickoff_at))
-        setReports(rows)
-      }
-      if (t.data === 'BORA_EDGE') setTier('BORA_EDGE')
-
-      const preds = (pr.data ?? []) as { settlement_result: string; odds_at_publication: number | null }[]
-      const settled = preds.filter((p) => p.settlement_result === 'WON' || p.settlement_result === 'LOST')
-      const won = settled.filter((p) => p.settlement_result === 'WON')
-      const roi = settled.length
-        ? Math.round(((won.reduce((a, p) => a + Number(p.odds_at_publication ?? 0), 0) - settled.length) / settled.length) * 1000) / 10
-        : null
-      setPerf({ published: preds.length, settled: settled.length, won: won.length, roi })
+  // Fetch the selected day plus three days either side, so the date strip can show where analyses exist.
+  const loadAround = useCallback(async (k: string) => {
+    const from = dayStart(shiftKey(k, -3)); const to = dayStart(shiftKey(k, 4))
+    const rep = await supabase
+      .from('analysis_reports')
+      .select(`id, visibility, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob,
+        featured_odds, edge, confidence, risk, summary, editorial_summary, researched_at, published_at,
+        match:matches!inner(id, kickoff_at, status, home_score, away_score,
+          home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url),
+          league:leagues(name, country, logo_url))`)
+      .eq('is_current', true).not('published_at', 'is', null)
+      .gte('match.kickoff_at', from).lt('match.kickoff_at', to)
+    if (rep.error) { setError(rep.error.message); setLoadedFor(k); return }
+    setError(null)
+    const rows = (rep.data ?? []) as unknown as Report[]
+    setReports((prev) => { const n = { ...prev }; rows.forEach((x) => { n[x.id] = x }); return n })
+    if (rows.length) {
+      const pr = await supabase.from('predictions').select('report_id, settlement_result').in('report_id', rows.map((x) => x.id))
+      setResults((prev) => { const n = { ...prev }; (pr.data ?? []).forEach((p: { report_id: string; settlement_result: string }) => { if (p.settlement_result !== 'PENDING') n[p.report_id] = p.settlement_result }); return n })
     }
-    load()
-    return () => { cancelled = true }
+    setLoadedFor(k)
   }, [])
 
-  const dayReports = useMemo(
-    () => (reports ?? []).filter((r) => dayKey(new Date(r.match.kickoff_at)) === day),
-    [reports, day],
-  )
-  const isLoading = reports === null
+  useEffect(() => { loadAround(day) }, [day, loadAround])
+  useEffect(() => {
+    supabase.rpc('user_tier').then(({ data }) => { if (data === 'BORA_EDGE') setTier('BORA_EDGE') })
+    supabase.rpc('performance_centre').then(({ data }) => { if (data) setPerf(data as Perf) })
+  }, [])
+  useEffect(() => { stripRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [day])
+
+  const all = useMemo(() => Object.values(reports), [reports])
+  const byDay = useMemo(() => {
+    const m: Record<string, Report[]> = {}
+    all.forEach((r) => { (m[dayKey(new Date(r.match.kickoff_at))] ||= []).push(r) })
+    Object.values(m).forEach((a) => a.sort((x, y) => x.match.kickoff_at.localeCompare(y.match.kickoff_at)))
+    return m
+  }, [all])
+
+  const dayReports = byDay[day] ?? []
+  const isLoading = loadedFor !== day
   const isEdge = tier === 'BORA_EDGE'
-  const hasMemberOnly = dayReports.some((r) => r.visibility === 'MEMBERS_ONLY')
+  const isArchive = day < TODAY
+  const strip = useMemo(() => Array.from({ length: 9 }, (_, i) => shiftKey(day < TODAY || day > PUBLISH_END ? day : TODAY, i - 3)), [day])
 
   const pickDay = (k: string) => {
+    if (!k) return
     setDay(k)
     if (getCookieConsent()?.functional === true) { try { localStorage.setItem(DATE_PREF_STORAGE_KEY, k) } catch { /* storage unavailable */ } }
   }
 
+  const label = (k: string) => (k === TODAY ? 'Today' : k === shiftKey(TODAY, 1) ? 'Tomorrow' : k === shiftKey(TODAY, -1) ? 'Yesterday' : keyToDate(k).toLocaleDateString('en-KE', { weekday: 'short', timeZone: TZ }))
+  const hitRate = perf && perf.settled > 0 ? `${Math.round((perf.won / perf.settled) * 1000) / 10}%` : '—'
+  const roi = perf && perf.roi_stakes > 0 && perf.roi_profit != null ? `${sign(Math.round((perf.roi_profit / perf.roi_stakes) * 1000) / 10)}%` : '—'
+
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 fade-up">
-      <div className="mb-8 text-center sm:text-left">
-        <p className="inline-flex items-center gap-1.5 text-xs font-display font-semibold uppercase tracking-[0.18em] bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent mb-2">
-          <Sparkles size={14} className="text-emerald-600" /> Markets
+    <div className="max-w-3xl mx-auto px-4 py-6 fade-up">
+      <div className="mb-5">
+        <p className="inline-flex items-center gap-1.5 text-xs font-display font-semibold uppercase tracking-[0.18em] bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent mb-1">
+          <Sparkles size={14} className="text-emerald-600" /> Intelligence centre
         </p>
-        <h1 className="text-4xl md:text-5xl font-display font-bold text-navy-950 mb-3">Today and the next two days</h1>
-        <p className="text-slate-600 max-w-2xl mx-auto sm:mx-0 text-lg">
-          Researched match analysis with the model's probability set against the market's. Each one is reviewed before it goes live.
-        </p>
+        <h1 className="text-2xl md:text-3xl font-display font-bold text-navy-950">Clearer insights. One match at a time.</h1>
+        <p className="text-slate-600 text-sm mt-1">Researched analysis with the model's probability set against the market's. Every analysis is reviewed before it goes live.</p>
       </div>
 
-      <div className="mb-8">
-        <h2 className="text-sm font-bold text-navy-950 uppercase tracking-wider flex items-center gap-2 mb-3">
-          <CalendarIcon size={16} className="text-signal-green" /> Select day
-        </h2>
-        <div className="grid grid-cols-3 gap-2">
-          {DAYS.map((d, i) => {
-            const k = DAY_KEYS[i]
+      {/* Overview */}
+      <Link to="/performance" className="block mb-5 group">
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { i: <Target size={13} />, l: 'Published', v: perf ? String(perf.published) : '—', t: 'text-sky-500' },
+            { i: <ShieldCheck size={13} />, l: 'Settled', v: perf ? String(perf.settled) : '—', t: 'text-amber-500' },
+            { i: <TrendingUp size={13} />, l: 'Hit rate', v: hitRate, t: 'text-signal-green' },
+            { i: <Flame size={13} />, l: 'ROI', v: roi, t: 'text-violet-500' },
+          ].map((s) => (
+            <div key={s.l} className="rounded-xl bg-white border border-black/10 p-2.5 shadow-sm">
+              <div className={`flex items-center gap-1 ${s.t} text-[10px] font-mono uppercase tracking-wide`}>{s.i}{s.l}</div>
+              <p className="text-lg font-bold text-navy-950 leading-tight mt-0.5">{s.v}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1">
+          {perf && perf.settled > 0 ? `Based on ${perf.settled} settled published ${perf.settled === 1 ? 'analysis' : 'analyses'}. ` : 'Results appear once published matches are settled. Nothing is estimated. '}
+          <span className="text-signal-green font-semibold inline-flex items-center gap-0.5 group-hover:underline">Track record <ArrowRight size={11} /></span>
+        </p>
+      </Link>
+
+      {/* Calendar */}
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-xs font-bold text-navy-950 uppercase tracking-wider flex items-center gap-1.5"><CalendarIcon size={14} className="text-signal-green" /> Match calendar</h2>
+          <label className="text-xs font-semibold text-signal-green cursor-pointer relative">
+            Pick a date
+            <input type="date" value={day} max={PUBLISH_END} onChange={(e) => pickDay(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer w-full" aria-label="Pick a date" />
+          </label>
+        </div>
+        <div ref={stripRef} className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 snap-x [scrollbar-width:none]">
+          {strip.map((k) => {
             const active = k === day
-            const count = (reports ?? []).filter((r) => dayKey(new Date(r.match.kickoff_at)) === k).length
+            const list = byDay[k] ?? []
+            const live = list.some((x) => x.match.status === 'LIVE')
+            const settled = list.length > 0 && list.every((x) => results[x.id])
+            const future = k > PUBLISH_END
             return (
-              <button key={k} onClick={() => pickDay(k)}
-                className={`rounded-2xl border py-3 transition-all ${active ? 'bg-navy-950 text-white border-navy-950 shadow-md' : 'bg-white text-slate-500 border-black/10 hover:border-signal-green/50'}`}>
-                <span className={`block text-xs uppercase font-semibold ${active ? 'text-signal-green' : 'text-slate-400'}`}>
-                  {i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-KE', { weekday: 'short', timeZone: TZ })}
+              <button key={k} data-active={active} onClick={() => pickDay(k)} disabled={future && !list.length}
+                className={`snap-center shrink-0 w-[70px] rounded-2xl border py-2 text-center transition-all disabled:opacity-40 ${active ? 'bg-navy-950 text-white border-navy-950 shadow-md' : 'bg-white text-slate-500 border-black/10'}`}>
+                <span className={`block text-[10px] uppercase font-semibold ${active ? 'text-signal-green' : 'text-slate-400'}`}>{label(k)}</span>
+                <span className="block text-lg font-bold leading-tight">{keyToDate(k).toLocaleDateString('en-KE', { day: 'numeric', timeZone: TZ })}</span>
+                <span className="block text-[10px] opacity-70">{keyToDate(k).toLocaleDateString('en-KE', { month: 'short', timeZone: TZ })}</span>
+                <span className="mt-1 flex justify-center gap-1 h-1.5">
+                  {list.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${settled ? 'bg-slate-400' : 'bg-signal-green'}`} />}
+                  {live && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />}
                 </span>
-                <span className="block text-xl font-bold">{d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short', timeZone: TZ })}</span>
-                <span className="block text-[11px] opacity-70">{isLoading ? '…' : `${count} ${count === 1 ? 'analysis' : 'analyses'}`}</span>
               </button>
             )
           })}
         </div>
+        <p className="text-[11px] text-slate-400 mt-1">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-signal-green mr-1" />published
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-400 mx-1 ml-3" />settled
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 mx-1 ml-3" />live
+        </p>
       </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        <Stat icon={<Target size={16} />} tone="text-sky-500" label="Analyses published" value={perf ? String(perf.published) : '—'} />
-        <Stat icon={<ShieldCheck size={16} />} tone="text-signal-yellow" label="Settled results" value={perf ? String(perf.settled) : '—'} />
-        <Stat icon={<TrendingUp size={16} />} tone="text-signal-green" label="Hit rate" value={perf && perf.settled ? `${Math.round((perf.won / perf.settled) * 1000) / 10}%` : '—'} />
-        <Stat icon={<BarChart3 size={16} />} tone="text-violet-500" label="ROI (flat stake)" value={perf?.roi != null ? `${sign(perf.roi)}%` : '—'} />
-      </div>
-      <p className="text-xs text-slate-400 mb-10">
-        {perf && perf.settled > 0
-          ? 'Counted from settled published analyses only, one unit staked at the published odds each. Void results are excluded. Past results do not predict future ones.'
-          : 'Results appear here once published matches have finished and been settled. Nothing is estimated in the meantime.'}
-      </p>
 
       {error && (
-        <div className="flex items-center gap-3 p-4 mb-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm">
+        <div className="flex items-center gap-3 p-4 mb-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm">
           <AlertCircle size={18} className="shrink-0" /> Couldn't load analyses right now. Please try again shortly.
         </div>
       )}
 
+      <div className="flex items-baseline justify-between mb-2">
+        <h2 className="font-display font-bold text-navy-950">{isArchive ? 'Archive' : 'Match intelligence'} · {keyToDate(day).toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ })}</h2>
+        {!isLoading && <span className="text-xs text-slate-400">{dayReports.length} {dayReports.length === 1 ? 'analysis' : 'analyses'}</span>}
+      </div>
+
       {isLoading ? (
-        <div className="space-y-4">{[0, 1].map((i) => <div key={i} className="h-40 rounded-2xl bg-black/5 animate-pulse" />)}</div>
+        <div className="space-y-3">{[0, 1].map((i) => <div key={i} className="h-44 rounded-2xl bg-black/5 animate-pulse" />)}</div>
       ) : dayReports.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-2xl border border-black/5 shadow-sm">
-          <CalendarIcon size={40} className="mx-auto text-slate-300 mb-4" />
-          <h3 className="text-lg font-bold text-navy-950">No analyses for this day yet</h3>
-          <p className="text-slate-500 text-sm max-w-sm mx-auto mt-1">We publish only when the research supports it, so some days have few or none. Check back later.</p>
+        <div className="text-center py-12 bg-white rounded-2xl border border-black/5 shadow-sm">
+          <CalendarIcon size={36} className="mx-auto text-slate-300 mb-3" />
+          <h3 className="font-bold text-navy-950">{day > PUBLISH_END ? 'Not published yet' : 'No analyses for this day'}</h3>
+          <p className="text-slate-500 text-sm max-w-sm mx-auto mt-1">
+            {day > PUBLISH_END ? 'We publish today and the next two days.' : isArchive ? 'Nothing was published for this date.' : 'We publish only when the research supports it, so some days have few or none.'}
+          </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {dayReports.map((r) => <ReportCard key={r.id} r={r} isEdge={isEdge} />)}
-        </div>
+        <div className="space-y-3">{dayReports.map((r) => <ReportCard key={r.id} r={r} isEdge={isEdge} result={results[r.id]} />)}</div>
       )}
 
       {!isEdge && !isLoading && (
-        <div className="mt-6 rounded-2xl bg-navy-950 text-white p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="mt-5 rounded-2xl bg-navy-950 text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
-            <p className="font-display font-bold text-lg"><span className="text-signal-green">BORA EDGE</span> · KSh 59 / 7 days</p>
-            <p className="text-white/60 text-sm mt-1">
-              {hasMemberOnly ? "Some of today's analyses are for members. " : ''}All published matches, up to 6 a day, with full reports, sources and the members-only archive. BORA OPEN stays free with up to 3 a day.
-            </p>
+            <p className="font-display font-bold"><span className="text-signal-green">BORA EDGE</span> · KSh 59 / 7 days</p>
+            <p className="text-white/60 text-xs mt-1">All published matches, up to 6 a day, full reports, sources and the members-only archive. BORA OPEN stays free with up to 3 a day.</p>
           </div>
-          <Link to="/subscription" className="text-center text-sm font-semibold bg-signal-green text-navy-950 px-5 py-2.5 rounded-full">Get BORA EDGE</Link>
+          <Link to="/subscription" className="text-center text-sm font-semibold bg-signal-green text-navy-950 px-5 py-2 rounded-full">Get BORA EDGE</Link>
         </div>
       )}
 
-      <div className="mt-10 rounded-2xl bg-black/[0.03] border border-black/5 p-5">
-        <h3 className="font-display font-bold text-navy-950 mb-1">How these are made</h3>
-        <p className="text-slate-600 text-sm leading-relaxed">
-          Each analysis starts with research from cited web sources. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
+      <div className="mt-8 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
+        <h3 className="font-display font-bold text-navy-950 text-sm mb-1">How these are made</h3>
+        <p className="text-slate-600 text-xs leading-relaxed">
+          Each analysis starts with research from cited web sources. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are never changed. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
         </p>
       </div>
-      <p className="text-xs text-slate-400 text-center mt-6">
+      <p className="text-[11px] text-slate-400 text-center mt-5">
         OddsBora is an analytics platform, not a bookmaker. For information only. Gambling involves risk. 18+ only. Please play responsibly.
       </p>
-    </div>
-  )
-}
-
-function Stat({ icon, tone, label, value }: { icon: React.ReactNode; tone: string; label: string; value: string }) {
-  return (
-    <div className="glass-panel-light p-4 rounded-2xl">
-      <div className={`flex items-center gap-2 ${tone} mb-1`}>{icon}<span className="text-[11px] font-mono uppercase tracking-wider">{label}</span></div>
-      <p className="text-2xl font-bold text-navy-950">{value}</p>
     </div>
   )
 }
