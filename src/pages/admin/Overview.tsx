@@ -86,7 +86,7 @@ export default function AdminOverview() {
           <h1 className="font-display text-2xl font-bold text-slate-900">Overview</h1>
           <p className="text-sm text-slate-500">Everything that is happening on the platform, live.</p>
         </div>
-        <Link to="/admin/desk" className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"><Radar size={15} className="keep text-emerald-400" /> <span className="!text-white">Open Analysis Desk</span> <ArrowRight size={14} /></Link>
+        <Link to="/admin/desk" className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-[#fff] shadow-sm transition hover:bg-slate-800"><Radar size={15} className="keep text-emerald-400" /> <span className="text-[#fff]">Open Analysis Desk</span> <ArrowRight size={14} /></Link>
       </div>
 
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
