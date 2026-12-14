@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import {
   TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
-  ChevronDown, ExternalLink, Sparkles, Flame, ArrowRight,
+  ChevronDown, Sparkles, Flame, ArrowRight,
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
@@ -46,7 +46,37 @@ interface Report {
   }
 }
 interface Details { extended: { deep_dive?: { title: string; body: string }[] } | null; reasoning: string | null; supporting_stats: { key_factors?: string[]; research_notes?: string | null; sections?: Sections } | null; uncertainties: string[] | null }
-interface Source { id: string; kind: string; title: string | null; url: string | null }
+type Form = { home: string[]; away: string[] }
+// Last five results come from the research already stored with each analysis (oldest to newest).
+function parseForm(items: string[] | undefined, home: string, away: string): Form | null {
+  if (!items?.length) return null
+  const pick = (name: string, idx: number) => {
+    const line = items.find((x) => x.toLowerCase().startsWith(name.toLowerCase() + ':')) ?? items[idx]
+    const m = line?.match(/last 5 \(oldest to newest\)\s+((?:[WDL]\s?){1,5})/i)
+    return m ? m[1].trim().split(/\s+/).map((x) => x.toUpperCase()) : []
+  }
+  const f = { home: pick(home, 0), away: pick(away, 1) }
+  return f.home.length || f.away.length ? f : null
+}
+// Keeps wording clean: no raw field names and no provider, bookmaker or model names.
+const clean = (t: string) => t
+  .replace(/\bbtts_yes\b/gi, 'both teams to score').replace(/\bbtts_no\b/gi, 'not both teams to score')
+  .replace(/\bover_2_5\b/gi, 'over 2.5 goals').replace(/\bunder_2_5\b/gi, 'under 2.5 goals')
+  .replace(/\s*\(?(football-data\.org|gemini[\w .-]*|betika)\)?/gi, '')
+
+const FORM_STYLE: Record<string, string> = { W: 'bg-emerald-500 text-[#fff]', L: 'bg-red-500 text-[#fff]', D: 'bg-slate-300 text-slate-700' }
+const FORM_WORD: Record<string, string> = { W: 'Win', D: 'Draw', L: 'Loss' }
+function FormSquares({ form }: { form: string[] }) {
+  if (!form.length) return null
+  return (
+    <span className="flex items-center gap-[3px] shrink-0" aria-label={'Last results: ' + form.map((x) => FORM_WORD[x] ?? x).join(', ')}>
+      {form.map((x, i) => (
+        <span key={i} title={FORM_WORD[x] ?? x} style={{ animationDelay: `${i * 50}ms` }}
+          className={`mk-pop w-[17px] h-[17px] rounded-[4px] text-[9px] font-bold leading-none flex items-center justify-center ${FORM_STYLE[x] ?? 'bg-slate-200 text-slate-600'}`}>{x}</span>
+      ))}
+    </span>
+  )
+}
 interface Perf { settled: number; won: number; lost: number; voided: number; published: number; roi_stakes: number; roi_profit: number | null; current_streak: { type: string; len: number } | null }
 
 const CONF: Record<string, string> = { HIGH: 'bg-emerald-50 text-emerald-700', MEDIUM: 'bg-amber-50 text-amber-700', LOW: 'bg-slate-100 text-slate-600' }
@@ -147,10 +177,9 @@ function Metric({ label, value, tone = 'text-navy-950' }: { label: string; value
   )
 }
 
-function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string; index: number; isAdmin: boolean }) {
+function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: string; index: number; isAdmin: boolean; form?: Form | null }) {
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<Details | null>(null)
-  const [sources, setSources] = useState<Source[]>([])
   const [loading, setLoading] = useState(false)
   const m = r.match
   const finished = (m.status === 'FINISHED' || m.status === 'LIVE') && m.home_score != null && m.away_score != null
@@ -160,12 +189,8 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
     setOpen(next)
     if (next && !details && !loading) {
       setLoading(true)
-      const [d, s] = await Promise.all([
-        supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties, extended').eq('report_id', r.id).maybeSingle(),
-        supabase.from('research_sources').select('id, kind, title, url').eq('report_id', r.id),
-      ])
+      const d = await supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties, extended').eq('report_id', r.id).maybeSingle()
       setDetails((d.data as Details) ?? null)
-      setSources((s.data as Source[]) ?? [])
       setLoading(false)
     }
   }
@@ -187,10 +212,11 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
         </div>
 
         <div className="mt-2.5 space-y-1.5">
-          {[{ t: m.home, s: m.home_score }, { t: m.away, s: m.away_score }].map(({ t, s }, i) => (
+          {[{ t: m.home, s: m.home_score, f: form?.home }, { t: m.away, s: m.away_score, f: form?.away }].map(({ t, s, f }, i) => (
             <div key={i} className="flex items-center gap-2.5">
               <Crest team={t} />
               <span className="font-semibold text-navy-950 flex-1 truncate">{t.name}</span>
+              {f && <FormSquares form={f} />}
               {finished && <span className={`font-bold tabular-nums ${m.status === 'LIVE' ? 'text-red-600 text-xl' : 'text-navy-950 text-lg'}`}>{s}</span>}
             </div>
           ))}
@@ -232,7 +258,7 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
       <div className={`grid transition-all duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
         <div className="overflow-hidden">
           <div className="px-4 py-4 border-t border-black/5 text-sm space-y-4">
-            <p className="text-slate-600 leading-relaxed">{r.editorial_summary || r.summary}</p>
+            <p className="text-slate-600 leading-relaxed">{clean(r.editorial_summary || r.summary)}</p>
 
             <div>
               <div className="flex h-2.5 rounded-full overflow-hidden bg-black/5">
@@ -269,22 +295,22 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
                         <li key={i} className="mk-rise pl-4 relative" style={{ animationDelay: `${i * 60}ms` }}>
                           <span className="absolute -left-[9px] top-0.5 w-4 h-4 rounded-full bg-white border-2 border-signal-green text-[8px] font-bold text-signal-green flex items-center justify-center">{i + 1}</span>
                           <p className="font-semibold text-navy-950 text-[13px]">{d.title}</p>
-                          <p className="text-slate-600 leading-relaxed mt-0.5">{d.body}</p>
+                          <p className="text-slate-600 leading-relaxed mt-0.5">{clean(d.body)}</p>
                         </li>
                       ))}
                     </ol>
                   </div>
-                ) : details?.reasoning && <p className="text-slate-600 leading-relaxed whitespace-pre-line">{details.reasoning}</p>}
+                ) : details?.reasoning && <p className="text-slate-600 leading-relaxed whitespace-pre-line">{clean(details.reasoning)}</p>}
                 {!!details?.extended?.deep_dive?.length && details?.reasoning && (
-                  <div className="rounded-xl bg-slate-50 border border-black/5 p-3"><p className="text-xs font-semibold text-navy-950 mb-1">How the numbers were reached</p><p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{details.reasoning}</p></div>
+                  <div className="rounded-xl bg-slate-50 border border-black/5 p-3"><p className="text-xs font-semibold text-navy-950 mb-1">How the numbers were reached</p><p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{clean(details.reasoning)}</p></div>
                 )}
                 {!!details?.supporting_stats?.key_factors?.length && (
                   <div><p className="font-semibold text-navy-950 mb-1">Key supporting factors</p>
-                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul></div>
+                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.supporting_stats.key_factors.map((f, i) => <li key={i}>{clean(f)}</li>)}</ul></div>
                 )}
                 {!!details?.uncertainties?.length && (
                   <div><p className="font-semibold text-navy-950 mb-1">What could invalidate this prediction</p>
-                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.uncertainties.map((f, i) => <li key={i}>{f}</li>)}</ul></div>
+                    <ul className="list-disc pl-5 text-slate-600 space-y-1">{details.uncertainties.map((f, i) => <li key={i}>{clean(f)}</li>)}</ul></div>
                 )}
                 <div>
                   <p className="font-semibold text-navy-950 mb-2">Match data</p>
@@ -298,7 +324,7 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
                           {has ? (
                             <>
                               {s?.text && <p className="text-xs text-slate-600 mt-1 leading-relaxed">{s.text}</p>}
-                              {s?.items && <ul className="list-disc pl-4 text-xs text-slate-600 mt-1 space-y-0.5">{s.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                              {s?.items && <ul className="list-disc pl-4 text-xs text-slate-600 mt-1 space-y-0.5">{s.items.map((x, i) => <li key={i}>{clean(x)}</li>)}</ul>}
                             </>
                           ) : <p className="text-xs text-slate-400 mt-1">Not available for this analysis.</p>}
                         </div>
@@ -306,13 +332,6 @@ function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string;
                     })}
                   </div>
                 </div>
-                {sources.length > 0 ? (
-                  <div><p className="font-semibold text-navy-950 mb-1">Research references</p>
-                    <ul className="space-y-1">{sources.map((s) => (
-                      <li key={s.id} className="text-slate-600">
-                        {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-signal-green hover:underline break-all">{s.title || s.url} <ExternalLink size={12} /></a> : <span>{s.title}</span>}
-                      </li>))}</ul></div>
-                ) : <p className="text-xs text-slate-400">No verified research references were available for this analysis.</p>}
                 {r.researched_at && <p className="text-xs text-slate-400">Research verified {new Date(r.researched_at).toLocaleString('en-KE', { timeZone: TZ })} EAT</p>}
               </>
             )}
@@ -330,6 +349,7 @@ export default function Markets() {
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [tier, setTier] = useState<'BORA_OPEN' | 'BORA_EDGE'>('BORA_OPEN')
   const [perf, setPerf] = useState<Perf | null>(null)
+  const [forms, setForms] = useState<Record<string, Form | null>>({})
   const [error, setError] = useState<string | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const { isAdmin } = useRole()
@@ -353,6 +373,17 @@ export default function Markets() {
     if (rows.length) {
       const pr = await supabase.from('predictions').select('report_id, settlement_result').in('report_id', rows.map((x) => x.id))
       setResults((prev) => { const n = { ...prev }; (pr.data ?? []).forEach((p: { report_id: string; settlement_result: string }) => { if (p.settlement_result !== 'PENDING') n[p.report_id] = p.settlement_result }); return n })
+    }
+    if (rows.length) {
+      const fr = await supabase.from('analysis_report_details').select('report_id, form:supporting_stats->sections->form').in('report_id', rows.map((x) => x.id))
+      const byId = new Map(rows.map((x) => [x.id, x]))
+      setForms((prev) => {
+        const n = { ...prev }
+        ;((fr.data ?? []) as unknown as { report_id: string; form: { items?: string[] } | null }[]).forEach((d) => {
+          const rp = byId.get(d.report_id); if (rp) n[d.report_id] = parseForm(d.form?.items, rp.match.home.name, rp.match.away.name)
+        })
+        return n
+      })
     }
     setLoadedFor(k)
   }, [])
@@ -495,7 +526,7 @@ export default function Markets() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isAdmin={isAdmin} index={i} result={results[r.id]} />)}</div>
+        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isAdmin={isAdmin} index={i} result={results[r.id]} form={forms[r.id]} />)}</div>
       )}
 
       {!isEdge && !isLoading && !isAdmin && (
