@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import {
   TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
-  ChevronDown, Lock, ExternalLink, Sparkles, Flame, ArrowRight,
+  ChevronDown, ExternalLink, Sparkles, Flame, ArrowRight,
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
@@ -39,6 +39,7 @@ interface Report {
   editorial_summary: string | null
   researched_at: string | null
   published_at: string
+  markets: { probabilities?: Record<string, Record<string, number>> } | null
   match: {
     id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null
     home: Team; away: Team; league: { name: string; country: string | null; logo_url: string | null } | null
@@ -74,12 +75,12 @@ const STYLE = `
 // Clock estimated from kick-off (the free data feed has no match minute). Half-time is assumed to be about 15 minutes.
 function liveClock(kickoffIso: string, nowMs: number): string {
   const e = Math.floor((nowMs - new Date(kickoffIso).getTime()) / 60000)
-  if (e < 1) return "1'"
-  if (e <= 45) return `${e}'`
-  if (e <= 47) return "45+'"
-  if (e <= 62) return 'HT'
+  if (e < 1) return "1st half 1'"
+  if (e <= 45) return `1st half ${e}'`
+  if (e <= 47) return "1st half 45+'"
+  if (e <= 62) return 'Half-time'
   const m = e - 15
-  return m > 90 ? "90+'" : `${m}'`
+  return m > 90 ? "2nd half 90+'" : `2nd half ${m}'`
 }
 function useNow(active: boolean, every = 30_000) {
   const [now, setNow] = useState(() => Date.now())
@@ -133,7 +134,7 @@ function StatusChip({ r, result }: { r: Report; result?: string }) {
   if (result === 'VOID') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Void</span>
   if (m.status === 'LIVE') return <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />Live <span className="tabular-nums">{clock}</span></span>
   if (m.status === 'POSTPONED' || m.status === 'CANCELLED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">{m.status.toLowerCase()}</span>
-  if (m.status === 'FINISHED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Full time</span>
+  if (m.status === 'FINISHED') return <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Completed</span>
   return null
 }
 
@@ -146,7 +147,7 @@ function Metric({ label, value, tone = 'text-navy-950' }: { label: string; value
   )
 }
 
-function ReportCard({ r, isEdge, result, index, isAdmin }: { r: Report; isEdge: boolean; result?: string; index: number; isAdmin: boolean }) {
+function ReportCard({ r, result, index, isAdmin }: { r: Report; result?: string; index: number; isAdmin: boolean }) {
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<Details | null>(null)
   const [sources, setSources] = useState<Source[]>([])
@@ -157,7 +158,7 @@ function ReportCard({ r, isEdge, result, index, isAdmin }: { r: Report; isEdge: 
   async function toggle() {
     const next = !open
     setOpen(next)
-    if (next && isEdge && !details && !loading) {
+    if (next && !details && !loading) {
       setLoading(true)
       const [d, s] = await Promise.all([
         supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties, extended').eq('report_id', r.id).maybeSingle(),
@@ -244,19 +245,22 @@ function ReportCard({ r, isEdge, result, index, isAdmin }: { r: Report; isEdge: 
               </div>
             </div>
 
-            {!isEdge ? (
-              <div className="rounded-xl bg-navy-950 text-white p-4 flex items-start gap-3">
-                <Lock size={18} className="text-signal-green shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">Full reasoning, match statistics, key factors and sources are part of BORA EDGE.</p>
-                  <p className="text-white/60 text-xs mt-1">KSh 59 for 7 days. Every published match, up to 6 a day, plus the members-only archive.</p>
-                  <Link to={'/subscription'} className="inline-block mt-3 text-xs font-semibold bg-signal-green text-navy-950 px-4 py-2 rounded-full">See BORA EDGE</Link>
-                </div>
-              </div>
-            ) : loading ? (
+            {loading ? (
               <div className="h-16 rounded-xl bg-black/5 animate-pulse" />
             ) : (
               <>
+                {r.markets?.probabilities && (
+                  <div className="rounded-xl border border-black/5 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-navy-950 mb-2">Model view across markets</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
+                      {([['MATCH_WINNER', 'home', `${m.home.name} win`], ['MATCH_WINNER', 'draw', 'Draw'], ['MATCH_WINNER', 'away', `${m.away.name} win`], ['DOUBLE_CHANCE', 'x1', `${m.home.name} or draw`], ['DOUBLE_CHANCE', 'x2', `${m.away.name} or draw`], ['BTTS', 'yes', 'Both teams to score'], ['OVER_UNDER_2_5', 'over', 'Over 2.5 goals']] as const).map(([mk, k, l]) => {
+                        const v = r.markets?.probabilities?.[mk]?.[k]
+                        return v == null ? null : <div key={mk + k} className="flex justify-between gap-2"><span className="truncate">{l}</span><b className="text-navy-950 tabular-nums">{v}%</b></div>
+                      })}
+                    </div>
+                    <p className="mt-2 text-[11px] text-slate-400">For context only. Just the featured pick above is published and tracked.</p>
+                  </div>
+                )}
                 {!!details?.extended?.deep_dive?.length ? (
                   <div>
                     <p className="font-display font-bold text-navy-950 mb-2 flex items-center gap-1.5"><Sparkles size={14} className="text-signal-green" /> Deep analysis</p>
@@ -336,7 +340,7 @@ export default function Markets() {
     const rep = await supabase
       .from('analysis_reports')
       .select(`id, visibility, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob,
-        featured_odds, edge, confidence, risk, summary, editorial_summary, researched_at, published_at,
+        featured_odds, edge, confidence, risk, summary, editorial_summary, researched_at, published_at, markets,
         match:matches!inner(id, kickoff_at, status, home_score, away_score,
           home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url),
           league:leagues(name, country, logo_url))`)
@@ -491,14 +495,14 @@ export default function Markets() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isEdge={isEdge} isAdmin={isAdmin} index={i} result={results[r.id]} />)}</div>
+        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isAdmin={isAdmin} index={i} result={results[r.id]} />)}</div>
       )}
 
-      {!isEdge && !isLoading && (
+      {!isEdge && !isLoading && !isAdmin && (
         <div className="mt-5 rounded-2xl bg-navy-950 text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
             <p className="font-display font-bold"><span className="text-signal-green">BORA EDGE</span> · KSh 59 / 7 days</p>
-            <p className="text-white/60 text-xs mt-1">All published matches, up to 6 a day, full reports, sources and the members-only archive. BORA OPEN stays free with up to 3 a day.</p>
+            <p className="text-white/60 text-xs mt-1">More matches: up to 6 a day plus the members-only archive. Full reports are free for everyone on BORA OPEN, which shows up to 3 matches a day.</p>
           </div>
           <Link to="/subscription" className="text-center text-sm font-semibold bg-signal-green text-navy-950 px-5 py-2 rounded-full">Get BORA EDGE</Link>
         </div>
