@@ -1,406 +1,659 @@
-import { useCallback, useEffect, useState, FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus, Download } from 'lucide-react'
+import {
+  Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus, Download, Archive, Trash2, Undo2,
+  ChevronDown, FileText, CheckCircle2, Radar, Sparkles, Database, Newspaper, Brain, ShieldCheck, Save, Eye, ArchiveRestore,
+} from 'lucide-react'
 
-// ── Types ───────────────────────────────────────────────────────────────
-type MatchRef = { kickoff_at: string; home: { name: string }; away: { name: string }; league: { name: string } }
+/* ───────────── types ───────────── */
+type Vis = 'UNPUBLISHED' | 'PUBLIC' | 'MEMBERS_ONLY'
+interface Team { name: string; logo_url: string | null }
+interface MatchRef {
+  id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null
+  desk_state: 'active' | 'archived' | 'trashed'; home: Team; away: Team; league: { name: string } | null
+}
 interface Job {
-  id: string; status: string; stage: string | null; attempts: number; max_attempts: number
-  last_error: string | null; created_at: string; is_reanalysis: boolean; match: MatchRef
+  id: string; match_id: string; status: string; stage: string | null; progress: Record<string, unknown> | null; attempts: number; max_attempts: number
+  last_error: string | null; created_at: string; updated_at: string; is_reanalysis: boolean; match: MatchRef
 }
 interface Rep {
   id: string; match_id: string; version: number; is_current: boolean; review_status: string; review_flags: string[]
-  visibility: 'UNPUBLISHED' | 'PUBLIC' | 'MEMBERS_ONLY'; published_at: string | null
-  predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
+  visibility: Vis; published_at: string | null; predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
   featured_selection: string | null; featured_model_prob: number | null; featured_market_prob: number | null
   featured_odds: number | null; edge: number | null; confidence: string; risk: string
-  summary: string; editorial_summary: string | null; rejected_reason: string | null; model_version: string
-  match: MatchRef
+  summary: string; editorial_summary: string | null; model_version: string; prompt_version: string | null; match: MatchRef
 }
-interface Usage { model_calls_24h: number; research_calls_24h: number; rate_limited_24h: number; errors_24h: number; model_limit: number; search_limit: number }
-interface Prov { provider: string; status: string; last_success_at: string | null; last_error: string | null }
+interface Parked { id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; desk_state: string; desk_state_at: string | null; home: Team; away: Team; league: { name: string } | null
+  analysis_reports: { id: string; visibility: Vis; published_at: string | null; featured_selection: string | null }[]; predictions: { settlement_result: string; report_id: string | null }[] }
+interface Usage { model_calls_24h: number; model_limit: number; rate_limited_24h: number; errors_24h: number }
+interface Prov { provider: string; status: string; last_error: string | null }
+interface Detail { reasoning: string | null; uncertainties: string[] | null; supporting_stats: { key_factors?: string[] } | null; extended: { deep_dive?: { title: string; body: string }[] } | null }
+interface Src { id: string; kind: string; title: string | null; url: string | null }
+interface Log { id: string; provider: string; endpoint: string | null; status: string; tokens_in: number | null; tokens_out: number | null; created_at: string }
 
-const MATCH_SEL = 'match:matches!inner(kickoff_at, home:teams!matches_home_team_id_fkey(name), away:teams!matches_away_team_id_fkey(name), league:leagues(name))'
-const fmt = (iso: string) => new Date(iso).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const card = 'rounded-xl border border-navy-700 bg-navy-900 p-4'
-const input = 'w-full rounded-lg bg-navy-950 border border-navy-700 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-signal-green'
-const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50'
-const num = (v: string) => (v.trim() === '' ? null : Number(v))
-
-// A Nairobi wall-clock time (from <input type="datetime-local">) as an absolute instant
+const MATCH_SEL = 'match:matches!inner(id, kickoff_at, status, home_score, away_score, desk_state, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name))'
+const fmt = (iso: string) => new Date(iso).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 const nairobiToIso = (local: string) => new Date(local + ':00+03:00').toISOString()
+const num = (v: string) => (v.trim() === '' ? null : Number(v))
+const DONE = ['FINISHED', 'CANCELLED', 'POSTPONED']
 
+const inp = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20'
+const panel = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5'
+const b = 'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95 disabled:opacity-50'
+const bGhost = `${b} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`
+const bGreen = `${b} bg-emerald-600 text-white hover:bg-emerald-700`
+const bDark = `${b} bg-slate-900 text-white hover:bg-slate-800`
+const bRed = `${b} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`
+const h = 'text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500'
+
+const STAGES: { key: string; label: string; icon: React.ReactNode }[] = [
+  { key: 'validating', label: 'Checking the fixture', icon: <ShieldCheck size={14} /> },
+  { key: 'researching', label: 'Gathering stats and team news', icon: <Database size={14} /> },
+  { key: 'fetching_odds', label: 'Reading the odds', icon: <Newspaper size={14} /> },
+  { key: 'analysing', label: 'The model is writing the analysis', icon: <Brain size={14} /> },
+  { key: 'validating_output', label: 'Validating the output', icon: <ShieldCheck size={14} /> },
+  { key: 'saving', label: 'Saving the report', icon: <Save size={14} /> },
+]
+
+const STYLE = `
+@keyframes dk-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@keyframes dk-ring { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.45); } 100% { box-shadow:0 0 0 10px rgba(16,185,129,0); } }
+@keyframes dk-flow { 0% { background-position:0 0; } 100% { background-position:28px 0; } }
+@keyframes dk-type { 0%,100% { opacity:.25; } 50% { opacity:1; } }
+.dk-rise { animation: dk-rise .4s cubic-bezier(.22,1,.36,1) both; }
+.dk-ring { animation: dk-ring 1.6s ease-out infinite; }
+.dk-flow { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 8px, transparent 8px 16px); background-size:28px 28px; animation: dk-flow .8s linear infinite; }
+.dk-dot { animation: dk-type 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dk-rise,.dk-ring,.dk-flow,.dk-dot { animation:none !important; } }
+`
+
+/* ───────────── small pieces ───────────── */
+function Crest({ t, s = 22 }: { t: Team; s?: number }) {
+  const [bad, setBad] = useState(false)
+  if (t.logo_url && !bad) return <img src={t.logo_url} alt="" width={s} height={s} onError={() => setBad(true)} className="shrink-0 object-contain" style={{ width: s, height: s }} />
+  return <span className="flex shrink-0 items-center justify-center rounded-full bg-slate-900 text-[9px] font-bold text-white" style={{ width: s, height: s }}>{t.name.slice(0, 2).toUpperCase()}</span>
+}
+function Fixture({ m, score }: { m: MatchRef; score?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+      <Crest t={m.home} /><span className="truncate font-semibold text-slate-900">{m.home.name}</span>
+      {score && m.home_score != null && m.away_score != null ? <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-bold tabular-nums text-slate-800">{m.home_score}-{m.away_score}</span> : <span className="text-slate-300">v</span>}
+      <Crest t={m.away} /><span className="truncate font-semibold text-slate-900">{m.away.name}</span>
+    </span>
+  )
+}
+const Pill = ({ children, tone }: { children: React.ReactNode; tone: 'green' | 'amber' | 'red' | 'slate' | 'violet' | 'sky' }) => {
+  const c = { green: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700', red: 'bg-red-50 text-red-700', slate: 'bg-slate-100 text-slate-600', violet: 'bg-violet-50 text-violet-700', sky: 'bg-sky-50 text-sky-700' }[tone]
+  return <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${c}`}>{children}</span>
+}
+const visPill = (v: Vis) => v === 'PUBLIC' ? <Pill tone="green">BORA OPEN</Pill> : v === 'MEMBERS_ONLY' ? <Pill tone="violet">BORA EDGE</Pill> : <Pill tone="slate">Hidden</Pill>
+const resultPill = (r?: string) => r === 'WON' ? <Pill tone="green">Won</Pill> : r === 'LOST' ? <Pill tone="red">Lost</Pill> : r === 'VOID' ? <Pill tone="slate">Void</Pill> : null
+
+function liveLabel(m: MatchRef, now: number) {
+  if (m.status === 'LIVE') {
+    const e = Math.floor((now - new Date(m.kickoff_at).getTime()) / 60000)
+    const t = e <= 45 ? `1st half ${Math.max(1, e)}'` : e <= 62 ? 'Half-time' : `2nd half ${Math.min(90, e - 15)}'`
+    return <Pill tone="red">Live · {t}</Pill>
+  }
+  if (m.status === 'FINISHED') return <Pill tone="slate">Completed</Pill>
+  if (m.status === 'CANCELLED' || m.status === 'POSTPONED') return <Pill tone="amber">{m.status.toLowerCase()}</Pill>
+  return <Pill tone="sky">Upcoming</Pill>
+}
+
+/* ───────────── odds fields (1X2, Over/Under 2.5, GG/NG, Double chance) ───────────── */
+const emptyOdds = { bookmaker: '', h: '', d: '', a: '', over: '', under: '', yes: '', no: '', x1: '', x2: '', x12: '' }
+type OddsState = typeof emptyOdds
+function OddsFields({ v, set }: { v: OddsState; set: (k: keyof OddsState) => (e: { target: { value: string } }) => void }) {
+  const f = (k: keyof OddsState, ph: string) => <input inputMode="decimal" placeholder={ph} value={v[k]} onChange={set(k)} className={inp} />
+  return (
+    <div className="space-y-3">
+      <input placeholder="Bookmaker the odds came from" value={v.bookmaker} onChange={set('bookmaker')} className={inp} />
+      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Match result (1X2)</p><div className="grid grid-cols-3 gap-2">{f('h', 'Home')}{f('d', 'Draw')}{f('a', 'Away')}</div></div>
+      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Goals</p><div className="grid grid-cols-2 gap-2">{f('over', 'Over 2.5')}{f('under', 'Under 2.5')}</div></div>
+      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Both teams to score</p><div className="grid grid-cols-2 gap-2">{f('yes', 'GG (yes)')}{f('no', 'NG (no)')}</div></div>
+      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Double chance</p><div className="grid grid-cols-3 gap-2">{f('x1', '1X')}{f('x2', 'X2')}{f('x12', '12')}</div></div>
+    </div>
+  )
+}
+const hasOdds = (o: OddsState) => [o.h, o.d, o.a, o.over, o.under, o.yes, o.no, o.x1, o.x2, o.x12].some((x) => x.trim())
+async function saveOdds(matchId: string, o: OddsState) {
+  if (!hasOdds(o)) return
+  if (!o.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
+  const { error } = await supabase.rpc('admin_set_odds', {
+    p_match: matchId, p_bookmaker: o.bookmaker, p_home: num(o.h), p_draw: num(o.d), p_away: num(o.a), p_over: num(o.over), p_under: num(o.under),
+    p_yes: num(o.yes), p_no: num(o.no), p_dc_1x: num(o.x1), p_dc_x2: num(o.x2), p_dc_12: num(o.x12),
+  })
+  if (error) throw new Error('Odds were rejected: ' + error.message)
+}
+
+type Rpc = (label: string, fn: string, args: Record<string, unknown>, ok?: string) => Promise<boolean>
+
+/* ───────────── main ───────────── */
 export default function Desk() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [reports, setReports] = useState<Rep[]>([])
+  const [parked, setParked] = useState<Parked[]>([])
+  const [unanalysed, setUnanalysed] = useState<{ id: string; kickoff_at: string; home: Team; away: Team; league: { name: string } | null }[]>([])
+  const [results, setResults] = useState<Record<string, string>>({})
   const [usage, setUsage] = useState<Usage | null>(null)
   const [prov, setProv] = useState<Prov[]>([])
+  const [beat, setBeat] = useState<string | null>(null)
+  const [tab, setTab] = useState<'desk' | 'archive' | 'trash'>('desk')
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [running, setRunning] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const [showAdd, setShowAdd] = useState(false)
 
   const load = useCallback(async () => {
-    const [j, r, u, p] = await Promise.all([
-      supabase.from('analysis_jobs').select(`id, status, stage, attempts, max_attempts, last_error, created_at, is_reanalysis, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(30),
-      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, rejected_reason, model_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(40),
+    const [j, r, pk, ua, u, p, hb] = await Promise.all([
+      supabase.from('analysis_jobs').select(`id, match_id, status, stage, progress, attempts, max_attempts, last_error, created_at, updated_at, is_reanalysis, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(40),
+      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
+      supabase.from('matches').select('id, kickoff_at, status, home_score, away_score, desk_state, desk_state_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id, visibility, published_at, featured_selection), predictions(settlement_result, report_id)').neq('desk_state', 'active').order('desk_state_at', { ascending: false }).limit(150),
+      supabase.from('matches').select('id, kickoff_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id), analysis_jobs(id)').eq('desk_state', 'active').eq('status', 'SCHEDULED').gt('kickoff_at', new Date().toISOString()).order('kickoff_at').limit(60),
       supabase.rpc('admin_engine_usage'),
-      supabase.from('engine_status').select('provider, status, last_success_at, last_error'),
+      supabase.from('engine_status').select('provider, status, last_error'),
+      supabase.from('app_settings').select('value').eq('key', 'scheduler_last_run').maybeSingle(),
     ])
     setJobs((j.data as unknown as Job[]) ?? [])
-    setReports((r.data as unknown as Rep[]) ?? [])
-    setUsage((u.data as Usage) ?? null)
-    setProv((p.data as Prov[]) ?? [])
+    const reps = (r.data as unknown as Rep[]) ?? []
+    setReports(reps)
+    setParked((pk.data as unknown as Parked[]) ?? [])
+    setUnanalysed(((ua.data as unknown as { id: string; kickoff_at: string; home: Team; away: Team; league: { name: string } | null; analysis_reports: unknown[]; analysis_jobs: unknown[] }[]) ?? []).filter((m) => !m.analysis_reports.length && !m.analysis_jobs.length))
+    setUsage((u.data as Usage) ?? null); setProv((p.data as Prov[]) ?? [])
+    setBeat((hb.data?.value as { at?: string } | null)?.at ?? null)
+    const ids = reps.filter((x) => x.published_at).map((x) => x.id)
+    if (ids.length) {
+      const pr = await supabase.from('predictions').select('report_id, settlement_result').in('report_id', ids)
+      const m: Record<string, string> = {}; (pr.data ?? []).forEach((x: { report_id: string; settlement_result: string }) => { if (x.settlement_result !== 'PENDING') m[x.report_id] = x.settlement_result })
+      setResults(m)
+    }
   }, [])
 
+  const activeJobs = useMemo(() => jobs.filter((j) => j.status === 'pending' || j.status === 'processing'), [jobs])
   useEffect(() => { load() }, [load])
+  useEffect(() => { const id = setInterval(load, activeJobs.length ? 3000 : 20000); return () => clearInterval(id) }, [load, activeJobs.length])
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id) }, [])
 
-  const say = (ok: boolean, text: string) => setMsg({ ok, text })
+  const say = (ok: boolean, text: string) => { setMsg({ ok, text }); if (ok) setTimeout(() => setMsg((m) => (m && m.text === text ? null : m)), 4000) }
 
   async function engine(action: string, job_id?: string, extra: Record<string, unknown> = {}) {
     const { data, error } = await supabase.functions.invoke('analysis-engine', { body: { action, job_id, ...extra } })
     if (error) {
       let detail = error.message
-      try { const b = await (error as unknown as { context: Response }).context.json(); if (b?.error) detail = b.error } catch { /* keep default */ }
+      try { const bd = await (error as unknown as { context: Response }).context.json(); if (bd?.error) detail = bd.error } catch { /* keep default */ }
       throw new Error(detail)
     }
     return data as Record<string, unknown>
   }
 
-  // Works through the queue one job at a time (each call is one job, so a long queue never times out)
   async function runQueue() {
     setRunning(true); setMsg(null)
-    let failed = false
     try {
       for (let i = 0; i < 10; i++) {
         const res = await engine('run')
         if (res.idle) break
-        if (res.status === 'failed' || res.status === 'retry_queued') { failed = true; say(false, String(res.error ?? 'A job failed')) }
-        await load()
+        if (res.status === 'failed' || res.status === 'retry_queued') say(false, String(res.error ?? 'A job failed'))
+        load()
       }
-      if (!failed) say(true, 'Queue processed.')
     } catch (e) { say(false, (e as Error).message) }
     setRunning(false); load()
   }
 
-  async function rpc(label: string, fn: string, args: Record<string, unknown>) {
+  const rpc: Rpc = async (label, fn, args, ok = 'Done.') => {
     setBusy(label); setMsg(null)
     const { error } = await supabase.rpc(fn, args)
     setBusy(null)
-    if (error) say(false, error.message); else { say(true, 'Done.'); load() }
+    if (error) say(false, error.message); else { say(true, ok); load() }
     return !error
   }
 
-  const queued = jobs.filter((j) => j.status === 'pending' || j.status === 'processing').length
-  const review = reports.filter((r) => !r.published_at && r.is_current && (r.review_status === 'completed' || r.review_status === 'review_required' || r.review_status === 'approved'))
-  const live = reports.filter((r) => r.published_at && r.is_current)
+  const review = reports.filter((r) => r.match.desk_state === 'active' && !r.published_at && r.is_current && ['completed', 'review_required', 'approved'].includes(r.review_status))
+  const publishedActive = reports.filter((r) => r.match.desk_state === 'active' && r.published_at && r.is_current)
+  const onSite = publishedActive.filter((r) => r.visibility !== 'UNPUBLISHED' && !DONE.includes(r.match.status))
+  const completed = publishedActive.filter((r) => r.visibility !== 'UNPUBLISHED' && DONE.includes(r.match.status))
+  const hidden = publishedActive.filter((r) => r.visibility === 'UNPUBLISHED')
+  const archived = parked.filter((m) => m.desk_state === 'archived')
+  const trashed = parked.filter((m) => m.desk_state === 'trashed')
+  const beatAge = beat ? (now - new Date(beat).getTime()) / 1000 : null
+  const healthy = beatAge != null && beatAge < 180
+  const recentJobs = jobs.filter((j) => !activeJobs.includes(j)).slice(0, 8)
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 text-white">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Analysis Desk</h1>
-        <button onClick={load} className={`${btn} bg-navy-900 border border-navy-700`}><RefreshCw size={13} /> Refresh</button>
+    <div className="space-y-6">
+      <style>{STYLE}</style>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-slate-900">Analysis Desk</h1>
+          <p className="flex items-center gap-2 text-sm text-slate-500">
+            <span className="relative flex h-2.5 w-2.5"><span className={`absolute inline-flex h-full w-full rounded-full opacity-70 ${healthy ? 'animate-ping bg-emerald-400' : ''}`} /><span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${healthy ? 'bg-emerald-500' : 'bg-amber-400'}`} /></span>
+            {healthy ? `Auto-runner active · last tick ${Math.round(beatAge ?? 0)}s ago` : 'Auto-runner quiet. Use Run now.'}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => setShowAdd((s) => !s)} className={bDark}><Plus size={14} /> Add a match</button>
+          <button disabled={running} onClick={runQueue} className={bGreen}>{running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run now</button>
+          <button onClick={load} className={bGhost} aria-label="Refresh"><RefreshCw size={13} /></button>
+        </div>
       </div>
 
-      {msg && (
-        <div className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? 'bg-signal-green/10 text-signal-green' : 'bg-red-500/10 text-red-300'}`}>{msg.text}</div>
+      {msg && <div className={`dk-rise flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${msg.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="mt-0.5 shrink-0" />}{msg.text}</div>}
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          { l: 'Model calls (24h)', v: usage ? `${usage.model_calls_24h}/${usage.model_limit}` : '—' },
+          { l: 'Rate-limited (24h)', v: usage ? String(usage.rate_limited_24h) : '—' },
+          { l: 'Errors (24h)', v: usage ? String(usage.errors_24h) : '—' },
+          { l: 'Services', v: prov.length ? `${prov.filter((p) => p.status === 'operational').length}/${prov.length} online` : '—' },
+        ].map((t, i) => <div key={t.l} className="dk-rise rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" style={{ animationDelay: `${i * 60}ms` }}><p className="text-[11px] font-medium text-slate-500">{t.l}</p><p className="font-display text-xl font-bold text-slate-900">{t.v}</p></div>)}
+      </div>
+      {prov.some((p) => p.status === 'degraded') && <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">A service reported a problem: {prov.filter((p) => p.status === 'degraded').map((p) => `${p.provider} (${p.last_error ?? 'degraded'})`).join('; ')}</div>}
+
+      {/* tabs */}
+      <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
+        {([['desk', 'Desk', publishedActive.length + review.length], ['archive', 'Archive', archived.length], ['trash', 'Trash', trashed.length]] as const).map(([k, l, n]) => (
+          <button key={k} onClick={() => setTab(k)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+            {k === 'archive' ? <Archive size={14} /> : k === 'trash' ? <Trash2 size={14} /> : <Radar size={14} />}{l}<span className="rounded-full bg-slate-200/70 px-1.5 text-[10px] tabular-nums">{n}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'desk' && (
+        <div className="space-y-6">
+          {activeJobs.length > 0 && <Pipeline jobs={activeJobs} now={now} engine={engine} onChange={load} say={say} />}
+          {showAdd && <AddMatch engine={engine} onDone={(m, ok) => { say(ok, m); load(); if (ok) setShowAdd(false) }} />}
+
+          {unanalysed.length > 0 && (
+            <section>
+              <p className={`${h} mb-2`}>Imported, not analysed yet ({unanalysed.length})</p>
+              <div className="space-y-2">
+                {unanalysed.map((m) => (
+                  <div key={m.id} className="dk-rise flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm">
+                    <Fixture m={{ ...m, status: 'SCHEDULED', home_score: null, away_score: null, desk_state: 'active' }} />
+                    <span className="text-xs text-slate-400">{fmt(m.kickoff_at)}</span>
+                    <button disabled={!!busy} onClick={() => rpc('an' + m.id, 'admin_submit_analysis', { p_match: m.id, p_markets: null, p_reanalyze: false }, 'Queued. The auto-runner will pick it up within a minute.')} className={bGreen}><Sparkles size={12} /> Analyse</button>
+                    <button disabled={!!busy} onClick={() => rpc('tr' + m.id, 'admin_set_desk_state', { p_match: m.id, p_state: 'trashed' }, 'Moved to the trash.')} className={bGhost}><Trash2 size={12} /></button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section>
+            <p className={`${h} mb-2`}>Awaiting review ({review.length})</p>
+            {review.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-400">Nothing waiting for review.</p>}
+            <div className="space-y-3">{review.map((r) => <ReviewCard key={r.id} r={r} busy={busy} rpc={rpc} />)}</div>
+          </section>
+
+          <section>
+            <p className={`${h} mb-2`}>On the site ({onSite.length})</p>
+            {onSite.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-400">Nothing published right now.</p>}
+            <div className="space-y-2">{onSite.map((r) => <LiveRow key={r.id} r={r} result={results[r.id]} now={now} busy={busy} rpc={rpc} />)}</div>
+          </section>
+
+          {completed.length > 0 && (
+            <section>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className={h}>Completed ({completed.length})</p>
+                <button disabled={!!busy} onClick={() => rpc('archall', 'admin_archive_completed', {}, 'Completed matches moved to the archive.')} className={bGhost}><Archive size={12} /> Archive all completed</button>
+              </div>
+              <div className="space-y-2">{completed.map((r) => <LiveRow key={r.id} r={r} result={results[r.id]} now={now} busy={busy} rpc={rpc} compact />)}</div>
+            </section>
+          )}
+
+          {hidden.length > 0 && (
+            <section>
+              <p className={`${h} mb-2`}>Taken off the site ({hidden.length})</p>
+              <div className="space-y-2">{hidden.map((r) => <LiveRow key={r.id} r={r} result={results[r.id]} now={now} busy={busy} rpc={rpc} compact />)}</div>
+            </section>
+          )}
+
+          {recentJobs.length > 0 && <JobHistory jobs={recentJobs} engine={engine} onChange={load} say={say} />}
+        </div>
       )}
 
-      {/* Engine health */}
-      <div className={card}>
-        <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-3">Engine</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-          <Tile label="Model calls (24h)" value={usage ? `${usage.model_calls_24h} / ${usage.model_limit}` : '—'} />
-          <Tile label="Research calls (24h)" value={usage ? `${usage.research_calls_24h} / ${usage.search_limit}` : '—'} />
-          <Tile label="Rate-limited (24h)" value={usage ? String(usage.rate_limited_24h) : '—'} />
-          <Tile label="Errors (24h)" value={usage ? String(usage.errors_24h) : '—'} />
+      {tab === 'archive' && (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-500">Archived matches stay in the track record and on the site as before. They are only tucked away from the Desk.</p>
+          {archived.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-400">The archive is empty.</p>}
+          {archived.map((m) => <ParkedRow key={m.id} m={m} mode="archive" busy={busy} rpc={rpc} />)}
         </div>
-        <div className="flex flex-wrap gap-2 mt-3">
-          {prov.map((p) => (
-            <span key={p.provider} title={p.last_error ?? ''} className={`text-xs px-2.5 py-1 rounded-full ${p.status === 'operational' ? 'bg-signal-green/15 text-signal-green' : p.status === 'degraded' ? 'bg-signal-yellow/15 text-signal-yellow' : 'bg-white/10 text-white/60'}`}>
-              {p.provider === 'search_grounding' ? 'Web research' : 'AI model'}: {p.status}
-            </span>
-          ))}
+      )}
+      {tab === 'trash' && (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-500">Trashed matches are hidden from the whole site. Restore them any time. Matches with a published pick stay here, because published picks are permanent in the track record.</p>
+          {trashed.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-400">The trash is empty.</p>}
+          {trashed.map((m) => <ParkedRow key={m.id} m={m} mode="trash" busy={busy} rpc={rpc} />)}
         </div>
-        {prov.find((p) => p.provider === 'search_grounding')?.status === 'degraded' && (
-          <p className="text-xs text-signal-yellow mt-2">Web research is failing, so reports are produced without live research and flagged. Check billing on the Google AI project.</p>
-        )}
-      </div>
+      )}
+    </div>
+  )
+}
 
-      <ProviderFixtures engine={engine} onDone={(m, ok) => { say(ok, m); load() }} onQueued={runQueue} />
-
-      <NewFixture onDone={(m, ok) => { say(ok, m); load() }} onQueued={runQueue} />
-
-      {/* Queue */}
-      <div className={card}>
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-xs font-mono uppercase tracking-wide text-white/50">Jobs ({queued} waiting)</p>
-          <button disabled={running || !queued} onClick={runQueue} className={`${btn} bg-signal-green text-navy-950`}>
-            {running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run queue
-          </button>
-        </div>
-        {jobs.length === 0 ? <p className="text-sm text-white/40">No jobs yet.</p> : (
-          <div className="space-y-2">
-            {jobs.map((j) => (
-              <div key={j.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-navy-950 px-3 py-2 text-sm">
-                <span className="font-semibold min-w-0 flex-1">{j.match.home.name} v {j.match.away.name}{j.is_reanalysis && <span className="ml-2 text-[10px] text-signal-yellow">RE-ANALYSIS</span>}</span>
-                <span className="text-xs text-white/40">{fmt(j.match.kickoff_at)}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${j.status === 'completed' ? 'bg-signal-green/15 text-signal-green' : j.status === 'failed' ? 'bg-red-500/15 text-red-300' : j.status === 'cancelled' ? 'bg-white/10 text-white/50' : 'bg-signal-yellow/15 text-signal-yellow'}`}>
-                  {j.status}{j.stage && (j.status === 'processing' || j.status === 'pending') ? ` · ${j.stage.replace(/_/g, ' ')}` : ''}
-                </span>
-                {(j.status === 'pending' || j.status === 'processing') && (
-                  <button onClick={async () => { try { await engine('cancel', j.id); load() } catch (e) { say(false, (e as Error).message) } }} className={`${btn} bg-white/10`}><X size={12} /> Cancel</button>
-                )}
-                {j.status === 'failed' && (
-                  <button onClick={async () => { try { await engine('retry', j.id); load() } catch (e) { say(false, (e as Error).message) } }} className={`${btn} bg-white/10`}><RotateCcw size={12} /> Retry</button>
-                )}
-                {j.last_error && j.status !== 'completed' && <p className="basis-full text-xs text-red-300/80">{j.last_error}</p>}
+/* ───────────── live pipeline ───────────── */
+function Pipeline({ jobs, now, engine, onChange, say }: { jobs: Job[]; now: number; engine: (a: string, id?: string) => Promise<Record<string, unknown>>; onChange: () => void; say: (ok: boolean, t: string) => void }) {
+  return (
+    <section className="space-y-3">
+      <p className={h}>Analysis in progress ({jobs.length})</p>
+      {jobs.map((j) => <PipelineCard key={j.id} j={j} now={now} engine={engine} onChange={onChange} say={say} />)}
+    </section>
+  )
+}
+function PipelineCard({ j, now, engine, onChange, say }: { j: Job; now: number; engine: (a: string, id?: string) => Promise<Record<string, unknown>>; onChange: () => void; say: (ok: boolean, t: string) => void }) {
+  const [log, setLog] = useState<Log[]>([])
+  const idx = j.status === 'processing' ? Math.max(0, STAGES.findIndex((s) => s.key === j.stage)) : -1
+  useEffect(() => {
+    let live = true
+    const go = () => supabase.from('api_usage_log').select('id, provider, endpoint, status, tokens_in, tokens_out, created_at').eq('job_id', j.id).order('created_at', { ascending: false }).limit(8).then(({ data }) => { if (live) setLog((data as Log[]) ?? []) })
+    go(); const t = setInterval(go, 3000); return () => { live = false; clearInterval(t) }
+  }, [j.id])
+  const pr = j.progress ?? {}
+  const secs = Math.max(0, Math.round((now - new Date(j.created_at).getTime()) / 1000))
+  const pct = idx < 0 ? 4 : Math.round(((idx + 0.5) / STAGES.length) * 100)
+  return (
+    <div className="dk-rise overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+      <div className="h-1 bg-emerald-100"><div className="dk-flow h-full bg-emerald-500 transition-all duration-700" style={{ width: `${pct}%` }} /></div>
+      <div className="p-4">
+        <div className="flex flex-wrap items-center gap-2 text-sm"><Fixture m={j.match} />{j.is_reanalysis && <Pill tone="amber">Re-analysis</Pill>}<span className="text-xs tabular-nums text-slate-400">{j.status === 'pending' ? `waiting ${secs}s` : `${secs}s`}</span>
+          <button onClick={async () => { try { await engine('cancel', j.id); onChange() } catch (e) { say(false, (e as Error).message) } }} className={bGhost}><X size={12} /> Cancel</button></div>
+        {j.status === 'pending' ? (
+          <p className="mt-3 flex items-center gap-2 text-sm text-slate-600"><Loader2 size={14} className="animate-spin text-emerald-600" /> Queued. The auto-runner picks it up within a minute, or press <b>Run now</b>.</p>
+        ) : (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <ol className="space-y-2">
+              {STAGES.map((s, i) => {
+                const done = i < idx, cur = i === idx
+                return (
+                  <li key={s.key} className={`flex items-center gap-2.5 text-sm transition-colors ${done ? 'text-slate-400' : cur ? 'font-semibold text-slate-900' : 'text-slate-300'}`}>
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? 'bg-emerald-100 text-emerald-600' : cur ? 'dk-ring bg-emerald-600 text-white' : 'bg-slate-100 text-slate-300'}`}>{done ? <Check size={14} /> : s.icon}</span>
+                    {s.label}{cur && <span className="ml-1 flex gap-0.5">{[0, 1, 2].map((d) => <span key={d} className="dk-dot h-1 w-1 rounded-full bg-emerald-600" style={{ animationDelay: `${d * 0.18}s` }} />)}</span>}
+                  </li>
+                )
+              })}
+            </ol>
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {pr.facts !== undefined && <Pill tone={pr.facts ? 'green' : 'amber'}>{pr.facts ? `Stats found: ${(pr.sections as string[] | undefined)?.length ?? 0} sections` : 'No verified stats'}</Pill>}
+                {typeof pr.headlines === 'number' && <Pill tone={pr.headlines ? 'green' : 'slate'}>{pr.headlines} news headlines</Pill>}
+                {Array.isArray(pr.odds_markets) && <Pill tone={(pr.odds_markets as string[]).length ? 'green' : 'amber'}>{(pr.odds_markets as string[]).length ? `Odds: ${(pr.odds_markets as string[]).length} markets` : 'No odds'}</Pill>}
+                {typeof pr.model === 'string' && <Pill tone="violet">{pr.model}</Pill>}
               </div>
-            ))}
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Live activity</p>
+                {log.length === 0 ? <p className="text-xs text-slate-400">Waiting for the first call…</p> : (
+                  <ul className="space-y-1 font-mono text-[11px] text-slate-600">
+                    {log.map((l) => (
+                      <li key={l.id} className="dk-rise flex items-center gap-1.5 truncate">
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${l.status === 'ok' || l.status === 'cached' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                        <span className="truncate">{l.provider === 'sports_data' ? 'football-data' : l.provider === 'gemini' ? 'gemini' : 'news'} · {l.endpoint}{l.tokens_in ? ` · ${l.tokens_in}→${l.tokens_out ?? '…'} tokens` : ''} · {l.status}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>
-
-      {/* Review */}
-      <div>
-        <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-3">Awaiting review ({review.length})</p>
-        {review.length === 0 && <p className="text-sm text-white/40">Nothing waiting.</p>}
-        <div className="space-y-3">
-          {review.map((r) => <ReviewCard key={r.id} r={r} busy={busy} rpc={rpc} />)}
-        </div>
-      </div>
-
-      {/* Live */}
-      <div>
-        <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-3">Published ({live.length})</p>
-        <div className="space-y-2">
-          {live.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-navy-900 border border-navy-700 px-3 py-2 text-sm">
-              <span className="font-semibold flex-1 min-w-0">{r.match.home.name} v {r.match.away.name}</span>
-              <span className="text-xs text-white/40">{fmt(r.match.kickoff_at)}</span>
-              <span className={`text-xs px-2 py-0.5 rounded-full ${r.visibility === 'PUBLIC' ? 'bg-signal-green/15 text-signal-green' : r.visibility === 'MEMBERS_ONLY' ? 'bg-violet-500/20 text-violet-300' : 'bg-white/10 text-white/50'}`}>{r.visibility.replace('_', ' ')}</span>
-              <button disabled={!!busy} onClick={() => rpc('un' + r.id, 'admin_unpublish_report', { p_report: r.id })} className={`${btn} bg-white/10`}><EyeOff size={12} /> Unpublish</button>
-              <ReanalyseButton r={r} busy={busy} rpc={rpc} />
-            </div>
-          ))}
-          {live.length === 0 && <p className="text-sm text-white/40">Nothing published yet.</p>}
-        </div>
-      </div>
     </div>
   )
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg bg-navy-950 p-3"><p className="text-[11px] text-white/40">{label}</p><p className="text-lg font-bold">{value}</p></div>
-}
-
-function ReanalyseButton({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: (l: string, f: string, a: Record<string, unknown>) => Promise<boolean> }) {
+function JobHistory({ jobs, engine, onChange, say }: { jobs: Job[]; engine: (a: string, id?: string) => Promise<Record<string, unknown>>; onChange: () => void; say: (ok: boolean, t: string) => void }) {
+  const [open, setOpen] = useState(false)
   return (
-    <button disabled={!!busy} onClick={() => rpc('re' + r.id, 'admin_submit_analysis', { p_match: r.match_id, p_markets: null, p_reanalyze: true })} className={`${btn} bg-white/10`}>
-      <RefreshCw size={12} /> Re-analyse
-    </button>
+    <section>
+      <button onClick={() => setOpen((o) => !o)} className="mb-2 flex items-center gap-1.5 text-left"><p className={h}>Recent jobs ({jobs.length})</p><ChevronDown size={13} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} /></button>
+      {open && <div className="space-y-1.5">{jobs.map((j) => (
+        <div key={j.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+          <Fixture m={j.match} /><span className="text-slate-400">{fmt(j.created_at)}</span>
+          <Pill tone={j.status === 'completed' ? 'green' : j.status === 'failed' ? 'red' : 'slate'}>{j.status}</Pill>
+          {j.status === 'failed' && <button onClick={async () => { try { await engine('retry', j.id); onChange() } catch (e) { say(false, (e as Error).message) } }} className={bGhost}><RotateCcw size={11} /> Retry</button>}
+          {j.last_error && j.status !== 'completed' && <p className="basis-full text-red-600">{j.last_error}</p>}
+        </div>))}</div>}
+    </section>
   )
 }
 
-function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: (l: string, f: string, a: Record<string, unknown>) => Promise<boolean> }) {
+/* ───────────── analysis reader (full written analysis) ───────────── */
+function Reader({ reportId }: { reportId: string }) {
+  const [d, setD] = useState<Detail | null | undefined>(undefined)
+  const [src, setSrc] = useState<Src[]>([])
+  useEffect(() => {
+    Promise.all([
+      supabase.from('analysis_report_details').select('reasoning, uncertainties, supporting_stats, extended').eq('report_id', reportId).maybeSingle(),
+      supabase.from('research_sources').select('id, kind, title, url').eq('report_id', reportId),
+    ]).then(([a, s]) => { setD((a.data as Detail) ?? null); setSrc((s.data as Src[]) ?? []) })
+  }, [reportId])
+  if (d === undefined) return <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+  if (d === null) return <p className="text-sm text-slate-400">No written analysis was stored for this report.</p>
+  const deep = d.extended?.deep_dive ?? []
+  return (
+    <div className="space-y-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-[15px] leading-relaxed text-slate-700 md:p-6">
+      {deep.length > 0 ? (
+        <div className="space-y-4">{deep.map((s, i) => (
+          <div key={i} className="dk-rise" style={{ animationDelay: `${i * 50}ms` }}><p className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-slate-900"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">{i + 1}</span>{s.title}</p><p>{s.body}</p></div>
+        ))}</div>
+      ) : <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">This report has no deep-dive sections (it was made before the deeper analysis). Re-analyse it to get the full written analysis.</p>}
+      {d.reasoning && <div><p className="mb-1 text-sm font-bold text-slate-900">How the numbers were reached</p><p className="whitespace-pre-line">{d.reasoning}</p></div>}
+      {!!d.supporting_stats?.key_factors?.length && <div><p className="mb-1 text-sm font-bold text-slate-900">Key factors</p><ul className="list-disc space-y-1 pl-5">{d.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
+      {!!d.uncertainties?.length && <div><p className="mb-1 text-sm font-bold text-slate-900">What could make this wrong</p><ul className="list-disc space-y-1 pl-5">{d.uncertainties.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
+      {src.length > 0 && <div><p className="mb-1 text-sm font-bold text-slate-900">Sources used</p><ul className="space-y-1 text-sm">{src.map((s) => <li key={s.id}>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">{s.title || s.url}</a> : s.title}</li>)}</ul></div>}
+    </div>
+  )
+}
+
+/* ───────────── review card ───────────── */
+function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc }) {
   const [note, setNote] = useState(r.editorial_summary ?? r.summary)
   const [vis, setVis] = useState<'PUBLIC' | 'MEMBERS_ONLY'>('PUBLIC')
   const [reason, setReason] = useState('')
+  const [read, setRead] = useState(false)
   const approved = r.review_status === 'approved'
   return (
-    <div className={card}>
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        <p className="font-semibold">{r.match.home.name} v {r.match.away.name}</p>
-        <span className="text-xs text-white/40">{r.match.league?.name} · {fmt(r.match.kickoff_at)} · v{r.version}</span>
-        <span className={`ml-auto text-xs px-2 py-0.5 rounded-full ${approved ? 'bg-signal-green/15 text-signal-green' : r.review_status === 'review_required' ? 'bg-signal-yellow/15 text-signal-yellow' : 'bg-white/10 text-white/60'}`}>
-          {approved ? 'approved' : r.review_status.replace('_', ' ')}
-        </span>
+    <div className="dk-rise rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5">
+      <div className="flex flex-wrap items-center gap-2"><Fixture m={r.match} /><Pill tone={approved ? 'green' : r.review_status === 'review_required' ? 'amber' : 'slate'}>{approved ? 'approved' : r.review_status.replace('_', ' ')}</Pill></div>
+      <p className="mt-0.5 text-xs text-slate-400">{r.match.league?.name} · {fmt(r.match.kickoff_at)} · version {r.version} · {r.prompt_version ?? ''}</p>
+      {r.review_flags?.length > 0 && <ul className="mt-3 space-y-1">{r.review_flags.map((f, i) => <li key={i} className="flex gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{f}</li>)}</ul>}
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        {[['Home', r.prob_home], ['Draw', r.prob_draw], ['Away', r.prob_away]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-slate-50 py-2"><p className="text-[11px] text-slate-400">{l}</p><p className="font-display text-lg font-bold text-slate-900">{v}%</p></div>)}
       </div>
-      {r.review_flags?.length > 0 && (
-        <ul className="mb-3 space-y-1">
-          {r.review_flags.map((f, i) => <li key={i} className="flex gap-2 text-xs text-signal-yellow"><AlertTriangle size={13} className="shrink-0 mt-0.5" />{f}</li>)}
-        </ul>
-      )}
-      <div className="grid grid-cols-3 gap-2 text-center text-xs mb-3">
-        <div className="rounded-lg bg-navy-950 py-2"><p className="text-white/40">Home</p><p className="text-base font-bold">{r.prob_home}%</p></div>
-        <div className="rounded-lg bg-navy-950 py-2"><p className="text-white/40">Draw</p><p className="text-base font-bold">{r.prob_draw}%</p></div>
-        <div className="rounded-lg bg-navy-950 py-2"><p className="text-white/40">Away</p><p className="text-base font-bold">{r.prob_away}%</p></div>
-      </div>
-      <p className="text-sm text-white/70 mb-1">
-        {r.featured_selection ? <>Featured: <span className="text-signal-green font-semibold">{r.featured_selection}</span> · model {r.featured_model_prob}% vs market {r.featured_market_prob}% · edge {r.edge} pts · odds {r.featured_odds}</> : 'No odds, so no featured selection and no edge.'}
-      </p>
-      <p className="text-xs text-white/40 mb-3">Confidence {r.confidence.toLowerCase()} · risk {r.risk.toLowerCase().replace('_', ' ')} · {r.model_version}</p>
+      <p className="mt-3 text-sm text-slate-700">{r.featured_selection ? <>Featured pick: <b className="text-emerald-700">{r.featured_selection}</b> · model {r.featured_model_prob}% vs market {r.featured_market_prob}% · edge {r.edge} pts · odds {r.featured_odds}</> : 'No odds were available, so there is no featured pick and no edge.'}</p>
+      <p className="text-xs text-slate-400">Confidence {r.confidence.toLowerCase()} · risk {r.risk.toLowerCase().replace('_', ' ')}</p>
 
-      <label className="text-xs text-white/50">Public summary (edit if needed, then approve)</label>
-      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} disabled={approved} className={`${input} mt-1 mb-3`} />
+      <button onClick={() => setRead((x) => !x)} className={`${bGhost} mt-3`}><FileText size={13} /> {read ? 'Hide' : 'Read'} the full analysis <ChevronDown size={12} className={`transition-transform ${read ? 'rotate-180' : ''}`} /></button>
+      {read && <div className="mt-3"><Reader reportId={r.id} /></div>}
 
+      <label className="mt-4 block text-xs font-semibold text-slate-500">Public summary (edit if needed, then approve)</label>
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} disabled={approved} className={`${inp} mt-1`} />
       {!approved ? (
-        <div className="flex flex-wrap gap-2 items-center">
-          <button disabled={!!busy} onClick={() => rpc('ap' + r.id, 'admin_approve_report', { p_report: r.id, p_editorial: note })} className={`${btn} bg-signal-green text-navy-950`}><Check size={13} /> Approve</button>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason to reject" className={`${input} !w-auto flex-1 min-w-[140px]`} />
-          <button disabled={!!busy || !reason.trim()} onClick={() => rpc('rj' + r.id, 'admin_reject_report', { p_report: r.id, p_reason: reason })} className={`${btn} bg-red-500/20 text-red-300`}><X size={13} /> Reject</button>
-          <ReanalyseButton r={r} busy={busy} rpc={rpc} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button disabled={!!busy} onClick={() => rpc('ap' + r.id, 'admin_approve_report', { p_report: r.id, p_editorial: note }, 'Approved.')} className={bGreen}><Check size={13} /> Approve</button>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason to reject" className={`${inp} !w-auto min-w-[140px] flex-1`} />
+          <button disabled={!!busy || !reason.trim()} onClick={() => rpc('rj' + r.id, 'admin_reject_report', { p_report: r.id, p_reason: reason }, 'Rejected.')} className={bRed}><X size={13} /> Reject</button>
+          <button disabled={!!busy} onClick={() => rpc('re' + r.id, 'admin_submit_analysis', { p_match: r.match_id, p_markets: null, p_reanalyze: true }, 'Re-analysis queued.')} className={bGhost}><RefreshCw size={12} /> Re-run</button>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2 items-center">
-          <select value={vis} onChange={(e) => setVis(e.target.value as 'PUBLIC' | 'MEMBERS_ONLY')} className={`${input} !w-auto`}>
-            <option value="PUBLIC">Public (BORA OPEN)</option>
-            <option value="MEMBERS_ONLY">Members only (BORA EDGE)</option>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select value={vis} onChange={(e) => setVis(e.target.value as 'PUBLIC' | 'MEMBERS_ONLY')} className={`${inp} !w-auto`}>
+            <option value="PUBLIC">BORA OPEN (free, max 3 a day)</option><option value="MEMBERS_ONLY">BORA EDGE (members)</option>
           </select>
-          <button disabled={!!busy} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis, p_publish_at: null })} className={`${btn} bg-signal-green text-navy-950`}><Send size={13} /> Publish now</button>
+          <button disabled={!!busy} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis, p_publish_at: null }, 'Published.')} className={bGreen}><Send size={13} /> Publish now</button>
         </div>
       )}
     </div>
   )
 }
 
-function NewFixture({ onDone, onQueued }: { onDone: (m: string, ok: boolean) => void; onQueued: () => void }) {
-  const [f, setF] = useState({ league: '', country: '', home: '', away: '', kickoff: '', bookmaker: '', h: '', d: '', a: '', over: '', under: '', yes: '', no: '' })
+/* ───────────── published row ───────────── */
+function LiveRow({ r, result, now, busy, rpc, compact }: { r: Rep; result?: string; now: number; busy: string | null; rpc: Rpc; compact?: boolean }) {
+  const [read, setRead] = useState(false)
+  const hiddenNow = r.visibility === 'UNPUBLISHED'
+  return (
+    <div className="dk-rise rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <Fixture m={r.match} score />
+        {liveLabel(r.match, now)}{visPill(r.visibility)}{resultPill(result)}
+      </div>
+      <p className="mt-1 text-xs text-slate-500">{r.match.league?.name} · {fmt(r.match.kickoff_at)}{r.featured_selection ? <> · pick <b className="text-slate-700">{r.featured_selection}</b></> : ''}</p>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <button onClick={() => setRead((x) => !x)} className={bGhost}><Eye size={12} /> {read ? 'Close' : 'Read'}</button>
+        {hiddenNow ? (
+          <>
+            <button disabled={!!busy} onClick={() => rpc('rp' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'PUBLIC' }, 'Republished to BORA OPEN.')} className={bGreen}><Send size={12} /> Republish (Open)</button>
+            <button disabled={!!busy} onClick={() => rpc('re2' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'MEMBERS_ONLY' }, 'Republished to BORA EDGE.')} className={bGhost}>Republish (Edge)</button>
+          </>
+        ) : (
+          <>
+            <button disabled={!!busy} onClick={() => rpc('mv' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: r.visibility === 'PUBLIC' ? 'MEMBERS_ONLY' : 'PUBLIC' }, 'Moved.')} className={bGhost}>{r.visibility === 'PUBLIC' ? 'Move to Edge' : 'Move to Open'}</button>
+            <button disabled={!!busy} onClick={() => rpc('un' + r.id, 'admin_unpublish_report', { p_report: r.id }, 'Taken off the site.')} className={bGhost}><EyeOff size={12} /> Unpublish</button>
+          </>
+        )}
+        {!compact && <button disabled={!!busy} onClick={() => rpc('ra' + r.id, 'admin_submit_analysis', { p_match: r.match_id, p_markets: null, p_reanalyze: true }, 'Re-analysis queued.')} className={bGhost}><RefreshCw size={12} /> Re-run</button>}
+        <button disabled={!!busy} onClick={() => rpc('ar' + r.id, 'admin_set_desk_state', { p_match: r.match_id, p_state: 'archived' }, 'Archived.')} className={bGhost}><Archive size={12} /> Archive</button>
+        <button disabled={!!busy} onClick={() => { if (window.confirm('Move this match to the trash? It is hidden from the whole site.')) rpc('tr' + r.id, 'admin_set_desk_state', { p_match: r.match_id, p_state: 'trashed' }, 'Moved to the trash.') }} className={bRed}><Trash2 size={12} /></button>
+      </div>
+      {read && <div className="mt-3"><Reader reportId={r.id} /></div>}
+    </div>
+  )
+}
+
+/* ───────────── archive and trash rows ───────────── */
+function ParkedRow({ m, mode, busy, rpc }: { m: Parked; mode: 'archive' | 'trash'; busy: string | null; rpc: Rpc }) {
+  const rep = m.analysis_reports.find((x) => x.published_at) ?? m.analysis_reports[0]
+  const res = m.predictions.find((p) => p.settlement_result !== 'PENDING')?.settlement_result
+  const published = m.analysis_reports.some((x) => x.published_at)
+  return (
+    <div className="dk-rise flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm">
+      <Fixture m={{ ...m, desk_state: 'archived' }} score />
+      <span className="text-xs text-slate-400">{fmt(m.kickoff_at)}</span>
+      {rep?.featured_selection && <span className="text-xs text-slate-500">{rep.featured_selection}</span>}
+      {resultPill(res)}
+      <span className="ml-auto flex gap-1.5">
+        <button disabled={!!busy} onClick={() => rpc('rs' + m.id, 'admin_set_desk_state', { p_match: m.id, p_state: 'active' }, mode === 'trash' ? 'Restored. Republish it from the Desk if you want it on the site.' : 'Restored to the Desk.')} className={bGhost}>{mode === 'trash' ? <Undo2 size={12} /> : <ArchiveRestore size={12} />} Restore</button>
+        {mode === 'archive' && <button disabled={!!busy} onClick={() => { if (window.confirm('Move this match to the trash? It is hidden from the whole site.')) rpc('tr' + m.id, 'admin_set_desk_state', { p_match: m.id, p_state: 'trashed' }, 'Moved to the trash.') }} className={bRed}><Trash2 size={12} /></button>}
+        {mode === 'trash' && !published && <button disabled={!!busy} onClick={() => { if (window.confirm('Delete this match permanently? This cannot be undone.')) rpc('dl' + m.id, 'admin_delete_match', { p_match: m.id }, 'Deleted permanently.') }} className={bRed}><Trash2 size={12} /> Delete forever</button>}
+        {mode === 'trash' && published && <span className="self-center text-[11px] text-slate-400">Published pick: kept hidden</span>}
+      </span>
+    </div>
+  )
+}
+
+/* ───────────── add a match: manual form ───────────── */
+function AddMatch({ engine, onDone }: { engine: (a: string, id?: string, e?: Record<string, unknown>) => Promise<Record<string, unknown>>; onDone: (m: string, ok: boolean) => void }) {
+  const [mode, setMode] = useState<'provider' | 'manual'>('provider')
+  return (
+    <div className={`${panel} dk-rise`}>
+      <div className="mb-3 flex gap-1 rounded-xl bg-slate-100 p-1">
+        {([['provider', 'From football-data.org'], ['manual', 'Type it in']] as const).map(([k, l]) => <button key={k} onClick={() => setMode(k)} className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${mode === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
+      </div>
+      {mode === 'provider' ? <ProviderFixtures engine={engine} onDone={onDone} /> : <ManualForm onDone={onDone} />}
+    </div>
+  )
+}
+function ManualForm({ onDone }: { onDone: (m: string, ok: boolean) => void }) {
+  const [f, setF] = useState({ league: '', country: '', home: '', away: '', kickoff: '' })
+  const [o, setO] = useState<OddsState>(emptyOdds)
   const [saving, setSaving] = useState(false)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
-
+  const setOdd = (k: keyof OddsState) => (e: { target: { value: string } }) => setO((s) => ({ ...s, [k]: e.target.value }))
   async function submit(e: FormEvent) {
-    e.preventDefault()
-    setSaving(true)
+    e.preventDefault(); setSaving(true)
     try {
-      const hasOdds = [f.h, f.d, f.a, f.over, f.under, f.yes, f.no].some((v) => v.trim())
-      if (hasOdds && !f.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
-      const { data: matchId, error: e1 } = await supabase.rpc('admin_create_fixture', {
-        p_league: f.league, p_country: f.country, p_home: f.home, p_away: f.away, p_kickoff: nairobiToIso(f.kickoff),
-      })
-      if (e1) throw new Error(e1.message)
-      if (hasOdds) {
-        const { error: e2 } = await supabase.rpc('admin_set_odds', {
-          p_match: matchId, p_bookmaker: f.bookmaker, p_home: num(f.h), p_draw: num(f.d), p_away: num(f.a),
-          p_over: num(f.over), p_under: num(f.under), p_yes: num(f.yes), p_no: num(f.no),
-        })
-        if (e2) throw new Error('Fixture saved, but odds were rejected: ' + e2.message)
-      }
+      if (hasOdds(o) && !o.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
+      const { data: matchId, error } = await supabase.rpc('admin_create_fixture', { p_league: f.league, p_country: f.country, p_home: f.home, p_away: f.away, p_kickoff: nairobiToIso(f.kickoff) })
+      if (error) throw new Error(error.message)
+      await saveOdds(matchId as string, o)
       const { error: e3 } = await supabase.rpc('admin_submit_analysis', { p_match: matchId, p_markets: null, p_reanalyze: false })
-      if (e3) throw new Error('Fixture saved, but the analysis could not be queued: ' + e3.message)
-      setF({ league: f.league, country: f.country, home: '', away: '', kickoff: '', bookmaker: f.bookmaker, h: '', d: '', a: '', over: '', under: '', yes: '', no: '' })
-      onDone('Fixture added and queued for analysis.', true)
-      onQueued()
+      if (e3) throw new Error('Match saved, but the analysis could not be queued: ' + e3.message)
+      setF({ ...f, home: '', away: '', kickoff: '' }); setO({ ...emptyOdds, bookmaker: o.bookmaker })
+      onDone('Match added and queued for analysis.', true)
     } catch (err) { onDone((err as Error).message, false) }
     setSaving(false)
   }
-
   return (
-    <form onSubmit={submit} className={card}>
-      <p className="text-xs font-mono uppercase tracking-wide text-white/50 mb-1">New fixture (manual)</p>
-      <p className="text-xs text-white/40 mb-3">Use this only for matches outside the football-data.org list. Manual fixtures have no verified statistics, so their reports are flagged.</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <input required placeholder="League (e.g. Premier League)" value={f.league} onChange={set('league')} className={input} />
-        <input placeholder="Country (optional)" value={f.country} onChange={set('country')} className={input} />
-        <input required placeholder="Home team" value={f.home} onChange={set('home')} className={input} />
-        <input required placeholder="Away team" value={f.away} onChange={set('away')} className={input} />
-        <div className="sm:col-span-2">
-          <label className="text-xs text-white/50">Kickoff (Nairobi time)</label>
-          <input required type="datetime-local" value={f.kickoff} onChange={set('kickoff')} className={`${input} mt-1`} />
-        </div>
+    <form onSubmit={submit} className="space-y-3">
+      <p className="text-xs text-slate-500">For matches outside the football-data.org list. They have no verified statistics, so their reports are flagged.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input required placeholder="League (e.g. Premier League)" value={f.league} onChange={set('league')} className={inp} />
+        <input placeholder="Country (optional)" value={f.country} onChange={set('country')} className={inp} />
+        <input required placeholder="Home team" value={f.home} onChange={set('home')} className={inp} />
+        <input required placeholder="Away team" value={f.away} onChange={set('away')} className={inp} />
+        <div className="sm:col-span-2"><label className="text-xs font-semibold text-slate-500">Kickoff (Nairobi time)</label><input required type="datetime-local" value={f.kickoff} onChange={set('kickoff')} className={`${inp} mt-1`} /></div>
       </div>
-      <p className="text-xs text-white/50 mt-4 mb-2">Odds (optional but recommended; decimal, from a named bookmaker). Without them no edge is calculated.</p>
-      <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
-        <input placeholder="Bookmaker" value={f.bookmaker} onChange={set('bookmaker')} className={`${input} col-span-3 sm:col-span-7`} />
-        <input inputMode="decimal" placeholder="Home" value={f.h} onChange={set('h')} className={input} />
-        <input inputMode="decimal" placeholder="Draw" value={f.d} onChange={set('d')} className={input} />
-        <input inputMode="decimal" placeholder="Away" value={f.a} onChange={set('a')} className={input} />
-        <input inputMode="decimal" placeholder="Over 2.5" value={f.over} onChange={set('over')} className={input} />
-        <input inputMode="decimal" placeholder="Under 2.5" value={f.under} onChange={set('under')} className={input} />
-        <input inputMode="decimal" placeholder="BTTS yes" value={f.yes} onChange={set('yes')} className={input} />
-        <input inputMode="decimal" placeholder="BTTS no" value={f.no} onChange={set('no')} className={input} />
-      </div>
-      <button disabled={saving} className={`${btn} bg-signal-green text-navy-950 mt-4 !px-4 !py-2 text-sm`}>
-        {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add and analyse
-      </button>
+      <p className="pt-1 text-xs font-semibold text-slate-500">Odds (optional but needed for an edge)</p>
+      <OddsFields v={o} set={setOdd} />
+      <button disabled={saving} className={`${bGreen} !px-4 !py-2 text-sm`}>{saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add and analyse</button>
     </form>
   )
 }
 
+/* ───────────── provider fixtures ───────────── */
 interface PFixture { id: number; kickoff: string; competition: string; code: string; home: string; away: string; home_crest: string | null; away_crest: string | null }
-const emptyOdds = { bookmaker: '', h: '', d: '', a: '', over: '', under: '', yes: '', no: '' }
-
-function ProviderFixtures({ engine, onDone, onQueued }: {
-  engine: (action: string, job_id?: string, extra?: Record<string, unknown>) => Promise<Record<string, unknown>>
-  onDone: (m: string, ok: boolean) => void; onQueued: () => void
-}) {
+function ProviderFixtures({ engine, onDone }: { engine: (a: string, id?: string, e?: Record<string, unknown>) => Promise<Record<string, unknown>>; onDone: (m: string, ok: boolean) => void }) {
   const [list, setList] = useState<PFixture[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
-  const [odds, setOdds] = useState(emptyOdds)
+  const [odds, setOdds] = useState<OddsState>(emptyOdds)
   const [working, setWorking] = useState<number | null>(null)
-  const setO = (k: keyof typeof emptyOdds) => (e: { target: { value: string } }) => setOdds((s) => ({ ...s, [k]: e.target.value }))
+  const [days, setDays] = useState(3)
+  const setO = (k: keyof OddsState) => (e: { target: { value: string } }) => setOdds((s) => ({ ...s, [k]: e.target.value }))
+  const started = useRef(false)
 
   async function load() {
     setLoading(true)
-    try { const r = await engine('fixtures', undefined, { days: 3 }); setList((r.fixtures as PFixture[]) ?? []) }
-    catch (e) { onDone((e as Error).message, false) }
+    try { const r = await engine('fixtures', undefined, { days }); setList((r.fixtures as PFixture[]) ?? []) } catch (e) { onDone((e as Error).message, false) }
     setLoading(false)
   }
+  useEffect(() => { if (!started.current) { started.current = true; load() } /* eslint-disable-next-line */ }, [])
 
   async function importIt(f: PFixture) {
     setWorking(f.id)
     try {
-      const hasOdds = [odds.h, odds.d, odds.a, odds.over, odds.under, odds.yes, odds.no].some((v) => v.trim())
-      if (hasOdds && !odds.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
+      if (hasOdds(odds) && !odds.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
       const r = await engine('import', undefined, { fd_match_id: f.id, submit: false })
       const matchId = r.match_id as string
-      if (hasOdds) {
-        const { error } = await supabase.rpc('admin_set_odds', { p_match: matchId, p_bookmaker: odds.bookmaker, p_home: num(odds.h), p_draw: num(odds.d), p_away: num(odds.a), p_over: num(odds.over), p_under: num(odds.under), p_yes: num(odds.yes), p_no: num(odds.no) })
-        if (error) throw new Error('Fixture imported, but odds were rejected: ' + error.message)
-      }
-      const { error: se } = await supabase.rpc('admin_submit_analysis', { p_match: matchId, p_markets: null, p_reanalyze: false })
-      if (se && !/already/i.test(se.message)) throw new Error('Fixture imported, but the analysis could not be queued: ' + se.message)
+      await saveOdds(matchId, odds)
+      const { error } = await supabase.rpc('admin_submit_analysis', { p_match: matchId, p_markets: null, p_reanalyze: false })
+      if (error && !/already/i.test(error.message)) throw new Error('Imported, but the analysis could not be queued: ' + error.message)
       setOdds(emptyOdds); setOpen(null)
-      onDone(`${f.home} v ${f.away} imported and queued.`, true)
-      onQueued()
+      onDone(`${f.home} v ${f.away} imported and queued. Watch it work under “Analysis in progress”.`, true)
     } catch (e) { onDone((e as Error).message, false) }
     setWorking(null)
   }
 
-  return (
-    <div className={card}>
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <p className="text-xs font-mono uppercase tracking-wide text-white/50">Fixtures from football-data.org</p>
-        <button disabled={loading} onClick={load} className={`${btn} bg-signal-green text-navy-950`}>
-          {loading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {list ? 'Refresh' : 'Load next 3 days'}
-        </button>
+  const body = (
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">Real teams, crests and competition, plus verified form, standings and head-to-head.</p>
+        <div className="flex items-center gap-2">
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} className={`${inp} !w-auto !py-1.5 text-xs`}><option value={1}>Today</option><option value={3}>Next 3 days</option><option value={7}>Next 7 days</option></select>
+          <button disabled={loading} onClick={load} className={bGreen}>{loading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {list ? 'Refresh' : 'Load'}</button>
+        </div>
       </div>
-      <p className="text-xs text-white/40 mb-3">Importing brings in the real teams, crests and competition, and lets the engine fetch verified form, standings and head-to-head. Pick the matches you want analysed.</p>
-      {list && list.length === 0 && <p className="text-sm text-white/40">No upcoming matches in your covered competitions.</p>}
+      {list && list.length === 0 && <p className="py-4 text-center text-sm text-slate-400">No upcoming matches in your covered competitions.</p>}
       <div className="space-y-2">
         {list?.map((f) => (
-          <div key={f.id} className="rounded-lg bg-navy-950 px-3 py-2">
+          <div key={f.id} className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="flex items-center gap-1.5 flex-1 min-w-0">
-                {f.home_crest && <img src={f.home_crest} alt="" className="w-5 h-5 object-contain" />}
-                <span className="font-semibold truncate">{f.home}</span><span className="text-white/30">v</span>
-                {f.away_crest && <img src={f.away_crest} alt="" className="w-5 h-5 object-contain" />}
-                <span className="font-semibold truncate">{f.away}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                {f.home_crest && <img src={f.home_crest} alt="" className="h-5 w-5 object-contain" />}<span className="truncate font-semibold text-slate-900">{f.home}</span><span className="text-slate-300">v</span>
+                {f.away_crest && <img src={f.away_crest} alt="" className="h-5 w-5 object-contain" />}<span className="truncate font-semibold text-slate-900">{f.away}</span>
               </span>
-              <span className="text-xs text-white/40">{f.code} · {fmt(f.kickoff)}</span>
-              <button onClick={() => setOpen(open === f.id ? null : f.id)} className={`${btn} bg-white/10`}>{open === f.id ? 'Close' : 'Select'}</button>
+              <span className="text-xs text-slate-400">{f.code} · {fmt(f.kickoff)}</span>
+              <button onClick={() => setOpen(open === f.id ? null : f.id)} className={bGhost}>{open === f.id ? 'Close' : 'Select'}</button>
             </div>
             {open === f.id && (
-              <div className="mt-3">
-                <p className="text-xs text-white/50 mb-2">Odds (optional but needed for an edge; decimal, from a named bookmaker).</p>
-                <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
-                  <input placeholder="Bookmaker" value={odds.bookmaker} onChange={setO('bookmaker')} className={`${input} col-span-3 sm:col-span-7`} />
-                  <input inputMode="decimal" placeholder="Home" value={odds.h} onChange={setO('h')} className={input} />
-                  <input inputMode="decimal" placeholder="Draw" value={odds.d} onChange={setO('d')} className={input} />
-                  <input inputMode="decimal" placeholder="Away" value={odds.a} onChange={setO('a')} className={input} />
-                  <input inputMode="decimal" placeholder="Over 2.5" value={odds.over} onChange={setO('over')} className={input} />
-                  <input inputMode="decimal" placeholder="Under 2.5" value={odds.under} onChange={setO('under')} className={input} />
-                  <input inputMode="decimal" placeholder="BTTS yes" value={odds.yes} onChange={setO('yes')} className={input} />
-                  <input inputMode="decimal" placeholder="BTTS no" value={odds.no} onChange={setO('no')} className={input} />
-                </div>
-                <button disabled={working === f.id} onClick={() => importIt(f)} className={`${btn} bg-signal-green text-navy-950 mt-3 !px-4 !py-2 text-sm`}>
-                  {working === f.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Import and analyse
-                </button>
+              <div className="dk-rise mt-3 space-y-3">
+                <p className="text-xs font-semibold text-slate-500">Odds (optional but needed for an edge; decimal, from a named bookmaker)</p>
+                <OddsFields v={odds} set={setO} />
+                <button disabled={working === f.id} onClick={() => importIt(f)} className={`${bGreen} !px-4 !py-2 text-sm`}>{working === f.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Import and analyse</button>
               </div>
             )}
           </div>
         ))}
       </div>
-    </div>
+    </>
   )
+  return body
 }
