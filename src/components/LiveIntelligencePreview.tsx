@@ -28,12 +28,11 @@ const kickoffLabel = (iso: string) => {
 // Estimated clock from kick-off (the data feed has no match minute); half-time assumed ~15 minutes.
 function liveClock(iso: string, now: number) {
   const e = Math.floor((now - new Date(iso).getTime()) / 60000)
-  if (e < 1) return "1'"
-  if (e <= 45) return `${e}'`
-  if (e <= 47) return "45+'"
-  if (e <= 62) return 'HT'
+  if (e <= 45) return `1st half ${Math.max(1, e)}'`
+  if (e <= 47) return "1st half 45+'"
+  if (e <= 62) return 'Half-time'
   const m = e - 15
-  return m > 90 ? "90+'" : `${m}'`
+  return m > 90 ? "2nd half 90+'" : `2nd half ${m}'`
 }
 
 function useCount(target: number, ms = 700) {
@@ -79,7 +78,7 @@ function Slide({ s, now }: { s: Signal; now: number }) {
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" />Live {liveClock(s.kickoff_at, now)}
           </span>
         ) : s.status === 'FINISHED' ? (
-          <span className="rounded-full bg-white/10 px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider text-white/70">Full time</span>
+          <span className="rounded-full bg-white/10 px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider text-white/70">Completed</span>
         ) : (
           <span className="flex items-center gap-1 font-display text-[11px] font-medium text-white/60"><Clock size={11} />{kickoffLabel(s.kickoff_at)} EAT</span>
         )}
@@ -151,7 +150,10 @@ export default function LiveIntelligencePreview() {
       if (document.hidden) return
       const { data } = await supabase.rpc('public_signal_feed', { p_limit: 10 })
       if (cancelled) return
-      setItems(Array.isArray(data) ? (data as Signal[]) : [])
+      const rank = (x: Signal) => (x.status === 'LIVE' ? 0 : x.status === 'SCHEDULED' ? 1 : 2)
+      const list = Array.isArray(data) ? [...(data as Signal[])] : []
+      list.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? a.kickoff_at.localeCompare(b.kickoff_at) : b.published_at.localeCompare(a.published_at)))
+      setItems(list)
       setLoaded(true)
     }
     load()
@@ -170,6 +172,7 @@ export default function LiveIntelligencePreview() {
   useEffect(() => { if (idx >= n && n > 0) setIdx(0) }, [n, idx])
 
   const liveCount = items.filter((x) => x.status === 'LIVE').length
+  const upcoming = items.filter((x) => x.status === 'SCHEDULED').length
 
   return (
     <section className="mx-auto max-w-4xl px-4 py-6">
@@ -191,14 +194,14 @@ export default function LiveIntelligencePreview() {
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-signal-green/30 bg-signal-green/15"><Activity className="text-signal-green" size={18} /></div>
               <div className="min-w-0">
                 <h2 className="truncate font-display text-base font-bold tracking-tight sm:text-lg">Live Intelligence</h2>
-                <p className="font-display text-[11px] font-medium text-white/40">{n ? `${n} recent ${n === 1 ? 'analysis' : 'analyses'}${liveCount ? ` · ${liveCount} in play` : ''}` : 'Fresh analyses land here'}</p>
+                <p className="font-display text-[11px] font-medium text-white/40">{n ? [liveCount ? `${liveCount} live` : '', upcoming ? `${upcoming} upcoming` : '', n - liveCount - upcoming ? `${n - liveCount - upcoming} completed` : ''].filter(Boolean).join(' · ') : 'Fresh analyses land here'}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2 rounded-full border border-signal-green/25 bg-signal-green/10 px-3 py-1.5">
               <span className="flex h-3 items-end gap-[2px]" aria-hidden>
                 {[0, 0.2, 0.4, 0.1].map((d, i) => <span key={i} className="h-3 w-[2px] origin-bottom rounded-full bg-signal-green" style={{ animation: `ob-eq 1s ease-in-out ${d}s infinite` }} />)}
               </span>
-              <span className="font-display text-[10px] font-bold uppercase tracking-[0.18em] text-signal-green">{liveCount ? 'In play' : 'Tracking'}</span>
+              <span className="font-display text-[10px] font-bold uppercase tracking-[0.18em] text-signal-green">{liveCount ? 'In play' : upcoming ? 'Tracking' : 'Recent'}</span>
             </div>
           </div>
 
