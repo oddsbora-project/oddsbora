@@ -28,7 +28,7 @@ interface Parked { id: string; kickoff_at: string; status: string; home_score: n
 interface Usage { model_calls_24h: number; model_limit: number; rate_limited_24h: number; errors_24h: number }
 interface Prov { provider: string; status: string; last_error: string | null }
 interface Detail { reasoning: string | null; uncertainties: string[] | null; supporting_stats: { key_factors?: string[] } | null; extended: { deep_dive?: { title: string; body: string }[] } | null }
-interface Src { id: string; kind: string; title: string | null; url: string | null }
+const clean = (t: string) => t.replace(/\bbtts_yes\b/gi, 'both teams to score').replace(/\bbtts_no\b/gi, 'not both teams to score').replace(/\bover_2_5\b/gi, 'over 2.5 goals').replace(/\bunder_2_5\b/gi, 'under 2.5 goals').replace(/\s*\(?(football-data\.org|gemini[\w .-]*|betika)\)?/gi, '')
 interface Log { id: string; provider: string; endpoint: string | null; status: string; tokens_in: number | null; tokens_out: number | null; created_at: string }
 
 const MATCH_SEL = 'match:matches!inner(id, kickoff_at, status, home_score, away_score, desk_state, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name))'
@@ -418,12 +418,9 @@ function JobHistory({ jobs, engine, onChange, say }: { jobs: Job[]; engine: (a: 
 /* ───────────── analysis reader (full written analysis) ───────────── */
 function Reader({ reportId }: { reportId: string }) {
   const [d, setD] = useState<Detail | null | undefined>(undefined)
-  const [src, setSrc] = useState<Src[]>([])
   useEffect(() => {
-    Promise.all([
-      supabase.from('analysis_report_details').select('reasoning, uncertainties, supporting_stats, extended').eq('report_id', reportId).maybeSingle(),
-      supabase.from('research_sources').select('id, kind, title, url').eq('report_id', reportId),
-    ]).then(([a, s]) => { setD((a.data as Detail) ?? null); setSrc((s.data as Src[]) ?? []) })
+    supabase.from('analysis_report_details').select('reasoning, uncertainties, supporting_stats, extended').eq('report_id', reportId).maybeSingle()
+      .then((a) => setD((a.data as Detail) ?? null))
   }, [reportId])
   if (d === undefined) return <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
   if (d === null) return <p className="text-sm text-slate-400">No written analysis was stored for this report.</p>
@@ -432,13 +429,12 @@ function Reader({ reportId }: { reportId: string }) {
     <div className="space-y-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-[15px] leading-relaxed text-slate-700 md:p-6">
       {deep.length > 0 ? (
         <div className="space-y-4">{deep.map((s, i) => (
-          <div key={i} className="dk-rise" style={{ animationDelay: `${i * 50}ms` }}><p className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-slate-900"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-[#fff]">{i + 1}</span>{s.title}</p><p>{s.body}</p></div>
+          <div key={i} className="dk-rise" style={{ animationDelay: `${i * 50}ms` }}><p className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-slate-900"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-[#fff]">{i + 1}</span>{s.title}</p><p>{clean(s.body)}</p></div>
         ))}</div>
       ) : <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">This report has no deep-dive sections (it was made before the deeper analysis). Re-analyse it to get the full written analysis.</p>}
-      {d.reasoning && <div><p className="mb-1 text-sm font-bold text-slate-900">How the numbers were reached</p><p className="whitespace-pre-line">{d.reasoning}</p></div>}
+      {d.reasoning && <div><p className="mb-1 text-sm font-bold text-slate-900">How the numbers were reached</p><p className="whitespace-pre-line">{clean(d.reasoning)}</p></div>}
       {!!d.supporting_stats?.key_factors?.length && <div><p className="mb-1 text-sm font-bold text-slate-900">Key factors</p><ul className="list-disc space-y-1 pl-5">{d.supporting_stats.key_factors.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
       {!!d.uncertainties?.length && <div><p className="mb-1 text-sm font-bold text-slate-900">What could make this wrong</p><ul className="list-disc space-y-1 pl-5">{d.uncertainties.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
-      {src.length > 0 && <div><p className="mb-1 text-sm font-bold text-slate-900">Sources used</p><ul className="space-y-1 text-sm">{src.map((s) => <li key={s.id}>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">{s.title || s.url}</a> : s.title}</li>)}</ul></div>}
     </div>
   )
 }
