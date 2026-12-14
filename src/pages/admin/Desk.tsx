@@ -41,8 +41,8 @@ const inp = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-s
 const panel = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5'
 const b = 'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95 disabled:opacity-50'
 const bGhost = `${b} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`
-const bGreen = `${b} bg-emerald-600 text-white hover:bg-emerald-700`
-const bDark = `${b} bg-slate-900 text-white hover:bg-slate-800`
+const bGreen = `${b} bg-emerald-600 text-[#fff] hover:bg-emerald-700`
+const bDark = `${b} bg-slate-900 text-[#fff] hover:bg-slate-800`
 const bRed = `${b} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`
 const h = 'text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500'
 
@@ -71,7 +71,7 @@ const STYLE = `
 function Crest({ t, s = 22 }: { t: Team; s?: number }) {
   const [bad, setBad] = useState(false)
   if (t.logo_url && !bad) return <img src={t.logo_url} alt="" width={s} height={s} onError={() => setBad(true)} className="shrink-0 object-contain" style={{ width: s, height: s }} />
-  return <span className="flex shrink-0 items-center justify-center rounded-full bg-slate-900 text-[9px] font-bold text-white" style={{ width: s, height: s }}>{t.name.slice(0, 2).toUpperCase()}</span>
+  return <span className="flex shrink-0 items-center justify-center rounded-full bg-slate-900 text-[9px] font-bold text-[#fff]" style={{ width: s, height: s }}>{t.name.slice(0, 2).toUpperCase()}</span>
 }
 function Fixture({ m, score }: { m: MatchRef; score?: boolean }) {
   return (
@@ -365,7 +365,7 @@ function PipelineCard({ j, now, engine, onChange, say }: { j: Job; now: number; 
                 const done = i < idx, cur = i === idx
                 return (
                   <li key={s.key} className={`flex items-center gap-2.5 text-sm transition-colors ${done ? 'text-slate-400' : cur ? 'font-semibold text-slate-900' : 'text-slate-300'}`}>
-                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? 'bg-emerald-100 text-emerald-600' : cur ? 'dk-ring bg-emerald-600 text-white' : 'bg-slate-100 text-slate-300'}`}>{done ? <Check size={14} /> : s.icon}</span>
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? 'bg-emerald-100 text-emerald-600' : cur ? 'dk-ring bg-emerald-600 text-[#fff]' : 'bg-slate-100 text-slate-300'}`}>{done ? <Check size={14} /> : s.icon}</span>
                     {s.label}{cur && <span className="ml-1 flex gap-0.5">{[0, 1, 2].map((d) => <span key={d} className="dk-dot h-1 w-1 rounded-full bg-emerald-600" style={{ animationDelay: `${d * 0.18}s` }} />)}</span>}
                   </li>
                 )
@@ -432,7 +432,7 @@ function Reader({ reportId }: { reportId: string }) {
     <div className="space-y-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-[15px] leading-relaxed text-slate-700 md:p-6">
       {deep.length > 0 ? (
         <div className="space-y-4">{deep.map((s, i) => (
-          <div key={i} className="dk-rise" style={{ animationDelay: `${i * 50}ms` }}><p className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-slate-900"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">{i + 1}</span>{s.title}</p><p>{s.body}</p></div>
+          <div key={i} className="dk-rise" style={{ animationDelay: `${i * 50}ms` }}><p className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-slate-900"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-[#fff]">{i + 1}</span>{s.title}</p><p>{s.body}</p></div>
         ))}</div>
       ) : <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">This report has no deep-dive sections (it was made before the deeper analysis). Re-analyse it to get the full written analysis.</p>}
       {d.reasoning && <div><p className="mb-1 text-sm font-bold text-slate-900">How the numbers were reached</p><p className="whitespace-pre-line">{d.reasoning}</p></div>}
