@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
+import { useLiveTick } from '@/lib/live'
 import {
   TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
   ChevronDown, Sparkles, Flame, ArrowRight,
@@ -46,17 +47,22 @@ interface Report {
   }
 }
 interface Details { extended: { deep_dive?: { title: string; body: string }[] } | null; reasoning: string | null; supporting_stats: { key_factors?: string[]; research_notes?: string | null; sections?: Sections } | null; uncertainties: string[] | null }
-type Form = { home: string[]; away: string[] }
-// Last five results come from the research already stored with each analysis (oldest to newest).
+type TeamForm = { results: string[]; latest: string | null }
+type Form = { home: TeamForm; away: TeamForm }
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// Last five results come from the research stored with each analysis. They are stored oldest first, so they are reversed here:
+// the first square is always the most recent match.
 function parseForm(items: string[] | undefined, home: string, away: string): Form | null {
   if (!items?.length) return null
-  const pick = (name: string, idx: number) => {
-    const line = items.find((x) => x.toLowerCase().startsWith(name.toLowerCase() + ':')) ?? items[idx]
-    const m = line?.match(/last 5 \(oldest to newest\)\s+((?:[WDL]\s?){1,5})/i)
-    return m ? m[1].trim().split(/\s+/).map((x) => x.toUpperCase()) : []
+  const pick = (name: string, idx: number): TeamForm => {
+    const line = items.find((x) => x.toLowerCase().startsWith(name.toLowerCase() + ':')) ?? items[idx] ?? ''
+    const m = line.match(/last 5 \(oldest to newest\)\s+((?:[WDL]\s?){1,5})/i)
+    const results = m ? m[1].trim().split(/\s+/).map((x) => x.toUpperCase()).reverse() : []
+    const l = line.match(/Latest:\s*(\d{4})-(\d{2})-(\d{2})\s+([^;]+)/)
+    return { results, latest: l ? `${Number(l[3])} ${MON[Number(l[2]) - 1]}: ${l[4].trim()}` : null }
   }
   const f = { home: pick(home, 0), away: pick(away, 1) }
-  return f.home.length || f.away.length ? f : null
+  return f.home.results.length || f.away.results.length ? f : null
 }
 // Keeps wording clean: no raw field names and no provider, bookmaker or model names.
 const clean = (t: string) => t
@@ -66,73 +72,35 @@ const clean = (t: string) => t
 
 const FORM_STYLE: Record<string, string> = { W: 'bg-emerald-500 text-[#fff]', L: 'bg-red-500 text-[#fff]', D: 'bg-slate-300 text-slate-700' }
 const FORM_WORD: Record<string, string> = { W: 'Win', D: 'Draw', L: 'Loss' }
-function FormSquares({ form }: { form: string[] }) {
-  if (!form.length) return null
+function FormPanel({ form, home, away }: { form: Form; home: string; away: string }) {
   return (
-    <span className="flex items-center gap-[3px] shrink-0" aria-label={'Last results: ' + form.map((x) => FORM_WORD[x] ?? x).join(', ')}>
-      {form.map((x, i) => (
-        <span key={i} title={FORM_WORD[x] ?? x} style={{ animationDelay: `${i * 50}ms` }}
-          className={`mk-pop w-[17px] h-[17px] rounded-[4px] text-[9px] font-bold leading-none flex items-center justify-center ${FORM_STYLE[x] ?? 'bg-slate-200 text-slate-600'}`}>{x}</span>
-      ))}
-    </span>
+    <div className="mt-3 rounded-xl border border-black/5 bg-slate-50/70 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Recent form · last 5</p>
+        <p className="flex items-center gap-2 text-[10px] text-slate-500">
+          {(['W', 'D', 'L'] as const).map((k) => <span key={k} className="inline-flex items-center gap-1"><span className={`inline-block w-2.5 h-2.5 rounded-[3px] ${FORM_STYLE[k].split(' ')[0]}`} />{FORM_WORD[k]}</span>)}
+        </p>
+      </div>
+      <div className="mt-2 space-y-2">
+        {([[home, form.home], [away, form.away]] as [string, TeamForm][]).map(([name, f], ti) => f.results.length > 0 && (
+          <div key={ti}>
+            <div className="flex items-center gap-3">
+              <span className="w-[84px] shrink-0 truncate text-xs font-semibold text-navy-950">{name}</span>
+              <span className="flex items-center gap-1.5" aria-label={'Latest first: ' + f.results.map((x) => FORM_WORD[x] ?? x).join(', ')}>
+                {f.results.map((x, i) => (
+                  <span key={i} title={FORM_WORD[x] ?? x} style={{ animationDelay: `${i * 50}ms` }}
+                    className={`mk-pop w-[22px] h-[22px] rounded-md text-[11px] font-bold leading-none flex items-center justify-center ${FORM_STYLE[x] ?? 'bg-slate-200 text-slate-600'} ${i === 0 ? 'ring-2 ring-offset-1 ring-navy-950' : 'opacity-90'}`}>{x}</span>
+                ))}
+              </span>
+            </div>
+            {f.latest && <p className="mt-1 pl-[96px] text-[10px] text-slate-500 truncate"><b className="text-navy-950">Latest</b> · {f.latest}</p>}
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[10px] text-slate-400">Read left to right: the first square (outlined) is the most recent match, then older ones.</p>
+    </div>
   )
 }
-interface Perf { settled: number; won: number; lost: number; voided: number; published: number; roi_stakes: number; roi_profit: number | null; current_streak: { type: string; len: number } | null }
-
-const CONF: Record<string, string> = { HIGH: 'bg-emerald-50 text-emerald-700', MEDIUM: 'bg-amber-50 text-amber-700', LOW: 'bg-slate-100 text-slate-600' }
-const RISK: Record<string, string> = { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', VERY_HIGH: 'Very high', INSUFFICIENT_DATA: 'Insufficient data' }
-const SECTION_LABELS: [string, string][] = [
-  ['form', 'Recent form'], ['h2h', 'Head-to-head'], ['standings', 'League standings'], ['home_away', 'Home and away performance'],
-  ['goals', 'Goals statistics'], ['xg', 'Expected goals (xG)'], ['btts', 'Both teams to score'], ['overs', 'Over 1.5 and Over 2.5'],
-  ['injuries', 'Injuries and suspensions'], ['lineups', 'Expected or confirmed lineups'], ['tactics', 'Tactical considerations'],
-]
-const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false })
-const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`)
-
-const STYLE = `
-@keyframes mk-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes mk-sheen { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
-@keyframes mk-live { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.35); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
-@keyframes mk-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-@keyframes mk-drift { 0%,100% { transform: translate(0,0); } 50% { transform: translate(18px,-12px); } }
-.mk-rise { animation: mk-rise .55s cubic-bezier(.22,1,.36,1) both; }
-.mk-live-card { animation: mk-live 2.4s ease-in-out infinite; }
-.mk-pop { animation: mk-pop .45s cubic-bezier(.22,1,.36,1) both; }
-.mk-sheen { background: linear-gradient(100deg, transparent 30%, rgba(34,197,94,.14) 50%, transparent 70%); background-size: 200% 100%; animation: mk-sheen 3.2s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .mk-rise, .mk-live-card, .mk-pop, .mk-sheen { animation: none !important; } }
-`
-
-// Clock estimated from kick-off (the free data feed has no match minute). Half-time is assumed to be about 15 minutes.
-function liveClock(kickoffIso: string, nowMs: number): string {
-  const e = Math.floor((nowMs - new Date(kickoffIso).getTime()) / 60000)
-  if (e < 1) return "1st half 1'"
-  if (e <= 45) return `1st half ${e}'`
-  if (e <= 47) return "1st half 45+'"
-  if (e <= 62) return 'Half-time'
-  const m = e - 15
-  return m > 90 ? "2nd half 90+'" : `2nd half ${m}'`
-}
-function useNow(active: boolean, every = 30_000) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setNow(Date.now()), every)
-    return () => clearInterval(id)
-  }, [active, every])
-  return now
-}
-function useCountUp(target: number | null, ms = 900) {
-  const [v, setV] = useState(0)
-  useEffect(() => {
-    if (target == null) return
-    let raf = 0; const t0 = performance.now()
-    const tick = (n: number) => { const t = Math.min(1, (n - t0) / ms); setV(target * (1 - Math.pow(1 - t, 3))); if (t < 1) raf = requestAnimationFrame(tick) }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [target, ms])
-  return v
-}
-
 function Crest({ team, size = 28 }: { team: Team; size?: number }) {
   const [broken, setBroken] = useState(false)
   const initials = team.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()
@@ -212,15 +180,16 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
         </div>
 
         <div className="mt-2.5 space-y-1.5">
-          {[{ t: m.home, s: m.home_score, f: form?.home }, { t: m.away, s: m.away_score, f: form?.away }].map(({ t, s, f }, i) => (
+          {[{ t: m.home, s: m.home_score }, { t: m.away, s: m.away_score }].map(({ t, s }, i) => (
             <div key={i} className="flex items-center gap-2.5">
               <Crest team={t} />
               <span className="font-semibold text-navy-950 flex-1 truncate">{t.name}</span>
-              {f && <FormSquares form={f} />}
               {finished && <span className={`font-bold tabular-nums ${m.status === 'LIVE' ? 'text-red-600 text-xl' : 'text-navy-950 text-lg'}`}>{s}</span>}
             </div>
           ))}
         </div>
+
+        {form && <FormPanel form={form} home={m.home.name} away={m.away.name} />}
 
         <div className={`mt-3 rounded-xl border px-3 py-2.5 transition-colors ${result === 'WON' ? 'bg-emerald-50 border-emerald-200' : result === 'LOST' ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-black/5'}`}>
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -353,6 +322,7 @@ export default function Markets() {
   const [error, setError] = useState<string | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const { isAdmin } = useRole()
+  const tick = useLiveTick(['analysis_reports', 'matches', 'predictions'])
 
   // Fetch the selected day plus three days either side, so the date strip can show where analyses exist.
   const loadAround = useCallback(async (k: string) => {
@@ -369,7 +339,14 @@ export default function Markets() {
     if (rep.error) { setError(rep.error.message); setLoadedFor(k); return }
     setError(null)
     const rows = (rep.data ?? []) as unknown as Report[]
-    setReports((prev) => { const n = { ...prev }; rows.forEach((x) => { n[x.id] = x }); return n })
+    setReports((prev) => {
+      // matches inside the loaded window are replaced, so anything deleted or taken down in the admin area disappears here too
+      const n: Record<string, Report> = {}
+      const f0 = new Date(from).getTime(), t0 = new Date(to).getTime()
+      Object.values(prev).forEach((x) => { const t = new Date(x.match.kickoff_at).getTime(); if (t < f0 || t >= t0) n[x.id] = x })
+      rows.forEach((x) => { n[x.id] = x })
+      return n
+    })
     if (rows.length) {
       const pr = await supabase.from('predictions').select('report_id, settlement_result').in('report_id', rows.map((x) => x.id))
       setResults((prev) => { const n = { ...prev }; (pr.data ?? []).forEach((p: { report_id: string; settlement_result: string }) => { if (p.settlement_result !== 'PENDING') n[p.report_id] = p.settlement_result }); return n })
@@ -388,7 +365,7 @@ export default function Markets() {
     setLoadedFor(k)
   }, [])
 
-  useEffect(() => { loadAround(day) }, [day, loadAround])
+  useEffect(() => { loadAround(day) }, [day, loadAround, tick])
   // Live centre: refresh about every 60s while a match in view is live or should be in play.
   const liveNow = useMemo(() => Object.values(reports).some((r) => {
     const t = new Date(r.match.kickoff_at).getTime()
@@ -542,7 +519,7 @@ export default function Markets() {
       <div className="mt-8 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
         <h3 className="font-display font-bold text-navy-950 text-sm mb-1">How these are made</h3>
         <p className="text-slate-600 text-xs leading-relaxed">
-          Each analysis starts with verified match data (form, standings, goals, head-to-head) and recent team news. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are never changed. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
+          Each analysis starts with verified match data (form, standings, goals, head-to-head) and recent team news. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are not edited once they go live. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
         </p>
       </div>
       <p className="text-[11px] text-slate-400 text-center mt-5">
