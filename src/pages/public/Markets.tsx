@@ -101,6 +101,62 @@ function FormPanel({ form, home, away }: { form: Form; home: string; away: strin
     </div>
   )
 }
+interface Perf { settled: number; won: number; lost: number; voided: number; published: number; roi_stakes: number; roi_profit: number | null; current_streak: { type: string; len: number } | null }
+
+const CONF: Record<string, string> = { HIGH: 'bg-emerald-50 text-emerald-700', MEDIUM: 'bg-amber-50 text-amber-700', LOW: 'bg-slate-100 text-slate-600' }
+const RISK: Record<string, string> = { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', VERY_HIGH: 'Very high', INSUFFICIENT_DATA: 'Insufficient data' }
+const SECTION_LABELS: [string, string][] = [
+  ['form', 'Recent form'], ['h2h', 'Head-to-head'], ['standings', 'League standings'], ['home_away', 'Home and away performance'],
+  ['goals', 'Goals statistics'], ['xg', 'Expected goals (xG)'], ['btts', 'Both teams to score'], ['overs', 'Over 1.5 and Over 2.5'],
+  ['injuries', 'Injuries and suspensions'], ['lineups', 'Expected or confirmed lineups'], ['tactics', 'Tactical considerations'],
+]
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false })
+const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`)
+
+const STYLE = `
+@keyframes mk-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes mk-sheen { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes mk-live { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.35); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
+@keyframes mk-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes mk-drift { 0%,100% { transform: translate(0,0); } 50% { transform: translate(18px,-12px); } }
+.mk-rise { animation: mk-rise .55s cubic-bezier(.22,1,.36,1) both; }
+.mk-live-card { animation: mk-live 2.4s ease-in-out infinite; }
+.mk-pop { animation: mk-pop .45s cubic-bezier(.22,1,.36,1) both; }
+.mk-sheen { background: linear-gradient(100deg, transparent 30%, rgba(34,197,94,.14) 50%, transparent 70%); background-size: 200% 100%; animation: mk-sheen 3.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .mk-rise, .mk-live-card, .mk-pop, .mk-sheen { animation: none !important; } }
+`
+
+// Clock estimated from kick-off (the free data feed has no match minute). Half-time is assumed to be about 15 minutes.
+function liveClock(kickoffIso: string, nowMs: number): string {
+  const e = Math.floor((nowMs - new Date(kickoffIso).getTime()) / 60000)
+  if (e < 1) return "1st half 1'"
+  if (e <= 45) return `1st half ${e}'`
+  if (e <= 47) return "1st half 45+'"
+  if (e <= 62) return 'Half-time'
+  const m = e - 15
+  return m > 90 ? "2nd half 90+'" : `2nd half ${m}'`
+}
+function useNow(active: boolean, every = 30_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setNow(Date.now()), every)
+    return () => clearInterval(id)
+  }, [active, every])
+  return now
+}
+function useCountUp(target: number | null, ms = 900) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (target == null) return
+    let raf = 0; const t0 = performance.now()
+    const tick = (n: number) => { const t = Math.min(1, (n - t0) / ms); setV(target * (1 - Math.pow(1 - t, 3))); if (t < 1) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms])
+  return v
+}
+
 function Crest({ team, size = 28 }: { team: Team; size?: number }) {
   const [broken, setBroken] = useState(false)
   const initials = team.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()
