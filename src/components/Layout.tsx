@@ -7,6 +7,7 @@ import KenyaFlagBadge from './KenyaFlagBadge'
 import OddsBoraLogo from './OddsBoraLogo'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
+import { usePresenceBeacon } from '@/lib/live'
 
 // One shell for the whole site. Signed-out visitors and signed-in members see the same
 // header, tabs and pages; only the account links and the menu change.
@@ -14,6 +15,7 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, signOut } = useAuth()
   const { isAdmin } = useRole()
+  usePresenceBeacon()
 
   return (
     <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
