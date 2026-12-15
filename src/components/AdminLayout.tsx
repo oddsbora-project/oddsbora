@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
-import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut } from 'lucide-react'
+import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut, Search } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 const ADMIN_NAV = [
@@ -11,6 +11,7 @@ const ADMIN_NAV = [
   { to: '/admin/matches', label: 'Matches', icon: CalendarClock },
   { to: '/admin/tips', label: 'Tips', icon: Lightbulb },
   { to: '/admin/odds', label: 'Odds', icon: LineChart },
+  { to: '/admin/odds-finder', label: 'Odds finder', icon: Search },
   { to: '/admin/predictions', label: 'Predictions', icon: Target },
   { to: '/admin/members', label: 'Memberships', icon: BadgeCheck },
   { to: '/admin/users', label: 'Users', icon: Users },
@@ -108,7 +109,7 @@ export default function AdminLayout() {
   useEffect(() => { supabase.rpc('is_super_admin').then(({ data }) => setIsSuper(data === true)) }, [])
 
   const nav = isSuper ? [...ADMIN_NAV, { to: '/admin/team', label: 'Admin Team', icon: Crown }] : ADMIN_NAV
-  const isActive = (item: { to: string; exact?: boolean }) => (item.exact ? location.pathname === item.to : location.pathname.startsWith(item.to))
+  const isActive = (item: { to: string; exact?: boolean }) => (item.exact ? location.pathname === item.to : location.pathname === item.to || location.pathname.startsWith(item.to + '/'))
 
   return (
     <div className="admin-root min-h-screen" data-theme={theme}>
