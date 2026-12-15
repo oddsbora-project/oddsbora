@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
+import { useLiveTick } from '@/lib/live'
 
 interface Centre {
   settled: number; won: number; lost: number; voided: number; published: number
@@ -68,11 +69,12 @@ export default function Performance() {
   const [c, setC] = useState<Centre | null>(null)
   const [err, setErr] = useState(false)
 
+  const tick = useLiveTick(['predictions', 'matches', 'analysis_reports'])
   useEffect(() => {
     let active = true
-    supabase.rpc('performance_centre').then(({ data, error }) => { if (!active) return; if (error) setErr(true); else setC(data as Centre) })
+    supabase.rpc('performance_centre').then(({ data, error }) => { if (!active) return; if (error) setErr(true); else { setErr(false); setC(data as Centre) } })
     return () => { active = false }
-  }, [])
+  }, [tick])
 
   const roi = c && c.roi_stakes > 0 && c.roi_profit != null ? Math.round((c.roi_profit / c.roi_stakes) * 1000) / 10 : null
   const form = c ? [...c.recent].filter((r) => r.result !== 'VOID').slice(0, 10).reverse() : []
