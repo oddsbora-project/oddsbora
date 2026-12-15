@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, TrendingUp, ShieldCheck, AlertTriangle, ArrowRight, Clock } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useLiveTick } from '@/lib/live'
 
 interface Signal {
   report_id: string
@@ -143,6 +144,7 @@ export default function LiveIntelligencePreview() {
   const [now, setNow] = useState(() => Date.now())
   const touch = useRef<number | null>(null)
 
+  const tick = useLiveTick(['matches', 'analysis_reports', 'predictions'])
   // Reads stored numbers only. Nothing here runs the AI, so page views cost nothing.
   useEffect(() => {
     let cancelled = false
@@ -159,7 +161,7 @@ export default function LiveIntelligencePreview() {
     load()
     const id = setInterval(load, 60_000)
     return () => { cancelled = true; clearInterval(id) }
-  }, [])
+  }, [tick])
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id) }, [])
 
   const n = items.length
