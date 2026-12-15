@@ -528,8 +528,12 @@ function ParkedRow({ m, mode, busy, rpc }: { m: Parked; mode: 'archive' | 'trash
       <span className="ml-auto flex gap-1.5">
         <button disabled={!!busy} onClick={() => rpc('rs' + m.id, 'admin_set_desk_state', { p_match: m.id, p_state: 'active' }, mode === 'trash' ? 'Restored. Republish it from the Desk if you want it on the site.' : 'Restored to the Desk.')} className={bGhost}>{mode === 'trash' ? <Undo2 size={12} /> : <ArchiveRestore size={12} />} Restore</button>
         {mode === 'archive' && <button disabled={!!busy} onClick={() => { if (window.confirm('Move this match to the trash? It is hidden from the whole site.')) rpc('tr' + m.id, 'admin_set_desk_state', { p_match: m.id, p_state: 'trashed' }, 'Moved to the trash.') }} className={bRed}><Trash2 size={12} /></button>}
-        {mode === 'trash' && !published && <button disabled={!!busy} onClick={() => { if (window.confirm('Delete this match permanently? This cannot be undone.')) rpc('dl' + m.id, 'admin_delete_match', { p_match: m.id }, 'Deleted permanently.') }} className={bRed}><Trash2 size={12} /> Delete forever</button>}
-        {mode === 'trash' && published && <span className="self-center text-[11px] text-slate-400">Published pick: kept hidden</span>}
+        {mode === 'trash' && <button disabled={!!busy} onClick={() => {
+          const ok = published
+            ? window.prompt('This match has a published pick. Deleting it removes the pick, its report and its place in the track record for good. A record of the deletion is kept in the audit log.\n\nType DELETE to confirm.') === 'DELETE'
+            : window.confirm('Delete this match permanently? This cannot be undone.')
+          if (ok) rpc('dl' + m.id, 'admin_delete_match', { p_match: m.id }, 'Deleted permanently. It is gone from the whole site.')
+        }} className={bRed}><Trash2 size={12} /> Delete forever</button>}
       </span>
     </div>
   )
