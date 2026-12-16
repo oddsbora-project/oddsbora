@@ -18,7 +18,7 @@ interface Job {
 }
 interface Rep {
   id: string; match_id: string; version: number; is_current: boolean; review_status: string; review_flags: string[]
-  visibility: Vis; published_at: string | null; predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
+  visibility: Vis; plan_level?: string; published_at: string | null; predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
   featured_selection: string | null; featured_model_prob: number | null; featured_market_prob: number | null
   featured_odds: number | null; edge: number | null; confidence: string; risk: string
   summary: string; editorial_summary: string | null; model_version: string; prompt_version: string | null; match: MatchRef
@@ -86,7 +86,7 @@ const Pill = ({ children, tone }: { children: React.ReactNode; tone: 'green' | '
   const c = { green: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700', red: 'bg-red-50 text-red-700', slate: 'bg-slate-100 text-slate-600', violet: 'bg-violet-50 text-violet-700', sky: 'bg-sky-50 text-sky-700' }[tone]
   return <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${c}`}>{children}</span>
 }
-const visPill = (v: Vis) => v === 'PUBLIC' ? <Pill tone="green">BORA OPEN</Pill> : v === 'MEMBERS_ONLY' ? <Pill tone="violet">BORA EDGE</Pill> : <Pill tone="slate">Hidden</Pill>
+const visPill = (v: Vis, lvl?: string) => v === 'PUBLIC' ? <Pill tone="green">RADA</Pill> : v === 'MEMBERS_ONLY' ? <Pill tone="violet">{lvl === 'mzito' ? 'MZITO' : 'SHIKA'}</Pill> : <Pill tone="slate">Hidden</Pill>
 const resultPill = (r?: string) => r === 'WON' ? <Pill tone="green">Won</Pill> : r === 'LOST' ? <Pill tone="red">Lost</Pill> : r === 'VOID' ? <Pill tone="slate">Void</Pill> : null
 
 function liveLabel(m: MatchRef, now: number) {
@@ -148,7 +148,7 @@ export default function Desk() {
   const load = useCallback(async () => {
     const [j, r, pk, ua, u, p, hb] = await Promise.all([
       supabase.from('analysis_jobs').select(`id, match_id, status, stage, progress, attempts, max_attempts, last_error, created_at, updated_at, is_reanalysis, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(40),
-      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
+      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, plan_level, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, status, home_score, away_score, desk_state, desk_state_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id, visibility, published_at, featured_selection), predictions(settlement_result, report_id)').neq('desk_state', 'active').order('desk_state_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id), analysis_jobs(id)').eq('desk_state', 'active').eq('status', 'SCHEDULED').gt('kickoff_at', new Date().toISOString()).order('kickoff_at').limit(60),
       supabase.rpc('admin_engine_usage'),
@@ -442,7 +442,7 @@ function Reader({ reportId }: { reportId: string }) {
 /* ───────────── review card ───────────── */
 function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc }) {
   const [note, setNote] = useState(r.editorial_summary ?? r.summary)
-  const [vis, setVis] = useState<'PUBLIC' | 'MEMBERS_ONLY'>('PUBLIC')
+  const [vis, setVis] = useState<'rada' | 'shika' | 'mzito'>('rada')
   const [reason, setReason] = useState('')
   const [read, setRead] = useState(false)
   const approved = r.review_status === 'approved'
@@ -471,10 +471,10 @@ function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc })
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <select value={vis} onChange={(e) => setVis(e.target.value as 'PUBLIC' | 'MEMBERS_ONLY')} className={`${inp} !w-auto`}>
-            <option value="PUBLIC">BORA OPEN (free, max 3 a day)</option><option value="MEMBERS_ONLY">BORA EDGE (members)</option>
+          <select value={vis} onChange={(e) => setVis(e.target.value as 'rada' | 'shika' | 'mzito')} className={`${inp} !w-auto`}>
+            <option value="rada">RADA (free, max 2 a day)</option><option value="shika">SHIKA (paid members)</option><option value="mzito">MZITO (top plan only)</option>
           </select>
-          <button disabled={!!busy} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis, p_publish_at: null }, 'Published.')} className={bGreen}><Send size={13} /> Publish now</button>
+          <button disabled={!!busy} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis === 'rada' ? 'PUBLIC' : 'MEMBERS_ONLY', p_publish_at: null, p_plan_level: vis }, 'Published.')} className={bGreen}><Send size={13} /> Publish now</button>
         </div>
       )}
     </div>
@@ -489,19 +489,22 @@ function LiveRow({ r, result, now, busy, rpc, compact }: { r: Rep; result?: stri
     <div className="dk-rise rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
         <Fixture m={r.match} score />
-        {liveLabel(r.match, now)}{visPill(r.visibility)}{resultPill(result)}
+        {liveLabel(r.match, now)}{visPill(r.visibility, r.plan_level)}{resultPill(result)}
       </div>
       <p className="mt-1 text-xs text-slate-500">{r.match.league?.name} · {fmt(r.match.kickoff_at)}{r.featured_selection ? <> · pick <b className="text-slate-700">{r.featured_selection}</b></> : ''}</p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <button onClick={() => setRead((x) => !x)} className={bGhost}><Eye size={12} /> {read ? 'Close' : 'Read'}</button>
         {hiddenNow ? (
           <>
-            <button disabled={!!busy} onClick={() => rpc('rp' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'PUBLIC' }, 'Republished to BORA OPEN.')} className={bGreen}><Send size={12} /> Republish (Open)</button>
-            <button disabled={!!busy} onClick={() => rpc('re2' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'MEMBERS_ONLY' }, 'Republished to BORA EDGE.')} className={bGhost}>Republish (Edge)</button>
+            <button disabled={!!busy} onClick={() => rpc('rp' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'PUBLIC', p_plan_level: 'rada' }, 'Republished to RADA.')} className={bGreen}><Send size={12} /> Republish (RADA)</button>
+            <button disabled={!!busy} onClick={() => rpc('re2' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'MEMBERS_ONLY', p_plan_level: 'shika' }, 'Republished to SHIKA.')} className={bGhost}>SHIKA</button>
+            <button disabled={!!busy} onClick={() => rpc('re3' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'MEMBERS_ONLY', p_plan_level: 'mzito' }, 'Republished to MZITO.')} className={bGhost}>MZITO</button>
           </>
         ) : (
           <>
-            <button disabled={!!busy} onClick={() => rpc('mv' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: r.visibility === 'PUBLIC' ? 'MEMBERS_ONLY' : 'PUBLIC' }, 'Moved.')} className={bGhost}>{r.visibility === 'PUBLIC' ? 'Move to Edge' : 'Move to Open'}</button>
+            {(['rada', 'shika', 'mzito'] as const).filter((l) => l !== (r.visibility === 'PUBLIC' ? 'rada' : r.plan_level ?? 'shika')).map((l) => (
+              <button key={l} disabled={!!busy} onClick={() => rpc('mv' + l + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: l === 'rada' ? 'PUBLIC' : 'MEMBERS_ONLY', p_plan_level: l }, `Moved to ${l.toUpperCase()}.`)} className={bGhost}>Move to {l.toUpperCase()}</button>
+            ))}
             <button disabled={!!busy} onClick={() => rpc('un' + r.id, 'admin_unpublish_report', { p_report: r.id }, 'Taken off the site.')} className={bGhost}><EyeOff size={12} /> Unpublish</button>
           </>
         )}
