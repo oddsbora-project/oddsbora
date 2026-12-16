@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { useLiveTick, useOnlineCount } from '@/lib/live'
 import SubscriptionStatus from '@/components/SubscriptionStatus'
+import { useMySubscription } from '@/lib/subscription'
 
 interface Account {
   id: string; email: string | null; full_name: string | null; nickname: string | null; phone: string | null; avatar_url: string | null
@@ -68,7 +69,7 @@ function AdminPulse({ isSuper }: { isSuper: boolean }) {
   const revenue = rev?.total ?? 0
   const tiles = s ? [
     { i: <Users size={14} />, l: 'Total users', v: String(s.users_total), n: `+${s.users_24h} today · +${s.users_7d} this week` },
-    { i: <Crown size={14} />, l: 'BORA EDGE active', v: String(s.edge_active), n: `${s.expiring_3d} expiring in 3 days` },
+    { i: <Crown size={14} />, l: 'Paid members active', v: String(s.edge_active), n: `${s.expiring_3d} expiring in 3 days` },
     { i: <Wallet size={14} />, l: 'Revenue', v: `KSh ${revenue.toLocaleString('en-KE')}`, n: rev?.paid ? `${rev.paid} confirmed ${rev.paid === 1 ? 'payment' : 'payments'}` : 'No confirmed payments yet' },
     { i: <Gift size={14} />, l: 'Referrals', v: String(s.referrals), n: `${s.granted_passes} passes granted by admins` },
   ] : []
@@ -129,6 +130,7 @@ export default function Profile() {
   const [up, setUp] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const tick = useLiveTick(['memberships'])
+  const { sub } = useMySubscription()
 
   const load = useCallback(async () => {
     const { data } = await supabase.rpc('my_account')
@@ -203,7 +205,7 @@ export default function Profile() {
           <div className="min-w-0">
             <p className="truncate font-display text-xl font-bold">{a.nickname || a.full_name || 'Member'}</p>
             {a.nickname && a.full_name && <p className="truncate text-xs text-white/60">{a.full_name}</p>}
-            <span className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${a.tier === 'BORA_EDGE' ? 'bg-signal-green text-navy-950' : 'bg-white/10 text-white/80'}`}>{a.tier === 'BORA_EDGE' ? <><Crown size={11} /> Bora Edge</> : 'Bora Open'}</span>
+            <span className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${sub?.status === 'active' || sub?.status === 'admin' ? 'bg-signal-green text-navy-950' : 'bg-white/10 text-white/80'}`}>{sub?.status === 'active' && <Crown size={11} />}{sub?.status === 'admin' ? 'Admin' : sub?.plan_name ?? 'RADA'}</span>
           </div>
         </div>
         <div className="relative mt-4 flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5">
