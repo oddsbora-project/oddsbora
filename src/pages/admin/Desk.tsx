@@ -597,6 +597,9 @@ function ProviderFixtures({ engine, onDone }: { engine: (a: string, id?: string,
   const [odds, setOdds] = useState<OddsState>(emptyOdds)
   const [working, setWorking] = useState<number | null>(null)
   const [days, setDays] = useState(3)
+  const [finding, setFinding] = useState<number | null>(null)
+  const [extras, setExtras] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const setO = (k: keyof OddsState) => (e: { target: { value: string } }) => setOdds((s) => ({ ...s, [k]: e.target.value }))
   const started = useRef(false)
 
@@ -606,6 +609,25 @@ function ProviderFixtures({ engine, onDone }: { engine: (a: string, id?: string,
     setLoading(false)
   }
   useEffect(() => { if (!started.current) { started.current = true; load() } /* eslint-disable-next-line */ }, [])
+
+  async function loadOdds(f: PFixture) {
+    setFinding(f.id); setNote(null)
+    try {
+      const { data, error } = await supabase.functions.invoke('odds-finder', { body: { action: 'load', fixture: { home: f.home, away: f.away, competition: f.competition, kickoff: f.kickoff }, regions: 'eu', extras } })
+      if (error) {
+        let t = error.message
+        try { const j = await (error as unknown as { context: Response }).context.json(); if (j?.error) t = j.error } catch { /* keep */ }
+        throw new Error(t)
+      }
+      const r = data as { loaded?: boolean; reason?: string; extra_note?: string | null; bookmakers?: number; pick?: { title: string; h2h: { home: number; draw: number; away: number }; totals: { over: number; under: number } | null; btts: { yes: number; no: number } | null; dc: { x1: number; x2: number; x12: number } | null } }
+      if (!r.loaded || !r.pick) { setNote({ ok: false, text: (r.reason ?? 'No odds were found for this match.') + ' You can still type the odds in below.' }); return }
+      const p = r.pick; const t = (n?: number) => (n == null ? '' : String(n))
+      setOdds({ bookmaker: p.title, h: t(p.h2h.home), d: t(p.h2h.draw), a: t(p.h2h.away), over: t(p.totals?.over), under: t(p.totals?.under), yes: t(p.btts?.yes), no: t(p.btts?.no), x1: t(p.dc?.x1), x2: t(p.dc?.x2), x12: t(p.dc?.x12) })
+      const have = ['1X2', p.totals && 'over/under', p.btts && 'GG/NG', p.dc && 'double chance'].filter(Boolean).join(', ')
+      setNote({ ok: true, text: `Loaded ${p.title} prices (${have}) from ${r.bookmakers} bookmakers. Check them, then import.${r.extra_note ? ' ' + r.extra_note : ''}` })
+    } catch (e) { setNote({ ok: false, text: (e as Error).message + ' You can still type the odds in below.' }) }
+    setFinding(null)
+  }
 
   async function importIt(f: PFixture) {
     setWorking(f.id)
@@ -636,16 +658,23 @@ function ProviderFixtures({ engine, onDone }: { engine: (a: string, id?: string,
         {list?.map((f) => (
           <div key={f.id} className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                {f.home_crest && <img src={f.home_crest} alt="" className="h-5 w-5 object-contain" />}<span className="truncate font-semibold text-slate-900">{f.home}</span><span className="text-slate-300">v</span>
-                {f.away_crest && <img src={f.away_crest} alt="" className="h-5 w-5 object-contain" />}<span className="truncate font-semibold text-slate-900">{f.away}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {f.home_crest && <img src={f.home_crest} alt="" className="h-5 w-5 shrink-0 object-contain" />}<span className="font-semibold text-slate-900">{f.home}</span><span className="text-slate-300">v</span>
+                {f.away_crest && <img src={f.away_crest} alt="" className="h-5 w-5 shrink-0 object-contain" />}<span className="font-semibold text-slate-900">{f.away}</span>
               </span>
               <span className="text-xs text-slate-400">{f.code} · {fmt(f.kickoff)}</span>
-              <button onClick={() => setOpen(open === f.id ? null : f.id)} className={bGhost}>{open === f.id ? 'Close' : 'Select'}</button>
+              <button onClick={() => { setNote(null); setOpen(open === f.id ? null : f.id) }} className={bGhost}>{open === f.id ? 'Close' : 'Select'}</button>
             </div>
             {open === f.id && (
               <div className="dk-rise mt-3 space-y-3">
-                <p className="text-xs font-semibold text-slate-500">Odds (optional but needed for an edge; decimal, from a named bookmaker)</p>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button disabled={finding === f.id} onClick={() => loadOdds(f)} className={bGreen}>{finding === f.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Load odds automatically</button>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-600"><input type="checkbox" checked={extras} onChange={(e) => setExtras(e.target.checked)} /> Also GG/NG and double chance (uses more credits)</label>
+                  </div>
+                  {note && <p className={`mt-2 text-xs ${note.ok ? 'text-emerald-700' : 'text-amber-700'}`}>{note.text}</p>}
+                </div>
+                <p className="text-xs font-semibold text-slate-500">Odds (loaded above, or type them in; decimal, from a named bookmaker)</p>
                 <OddsFields v={odds} set={setO} />
                 <button disabled={working === f.id} onClick={() => importIt(f)} className={`${bGreen} !px-4 !py-2 text-sm`}>{working === f.id ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Import and analyse</button>
               </div>
