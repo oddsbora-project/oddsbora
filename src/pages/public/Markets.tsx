@@ -406,7 +406,6 @@ export default function Markets() {
   const [reports, setReports] = useState<Record<string, Report>>({})
   const [results, setResults] = useState<Record<string, string>>({})
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
-  const [tier, setTier] = useState<'BORA_OPEN' | 'BORA_EDGE'>('BORA_OPEN')
   const [perf, setPerf] = useState<Perf | null>(null)
   const [forms, setForms] = useState<Record<string, Form | null>>({})
   const [error, setError] = useState<string | null>(null)
@@ -467,7 +466,6 @@ export default function Markets() {
     return () => clearInterval(id)
   }, [liveNow, day, loadAround])
   useEffect(() => {
-    supabase.rpc('user_tier').then(({ data }) => { if (data === 'BORA_EDGE') setTier('BORA_EDGE') })
     supabase.rpc('performance_centre').then(({ data }) => { if (data) setPerf(data as Perf) })
   }, [])
   useEffect(() => { stripRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [day])
@@ -482,8 +480,10 @@ export default function Markets() {
 
   const dayReports = byDay[day] ?? []
   const isLoading = loadedFor !== day
-  const isEdge = tier === 'BORA_EDGE' || isAdmin
-  const paidPlans = usePlans().filter((p) => p.price_kes > 0)
+  const { sub } = useMySubscription()
+  // The upgrade banner is hidden for admins and MZITO members. SHIKA members are only offered the plan above theirs.
+  const isTop = isAdmin || sub?.status === 'admin' || (sub?.status === 'active' && sub.plan === 'mzito')
+  const paidPlans = usePlans().filter((p) => p.price_kes > 0 && !(sub?.status === 'active' && sub.plan === 'shika' && p.slug === 'shika'))
   const isArchive = day < TODAY
   const strip = useMemo(() => Array.from({ length: 9 }, (_, i) => shiftKey(day < TODAY || day > PUBLISH_END ? day : TODAY, i - 3)), [day])
 
@@ -600,7 +600,7 @@ export default function Markets() {
         </div>
       )}
 
-      {!isEdge && !isLoading && !isAdmin && (
+      {!isTop && !isLoading && (
         <div className="mt-5 rounded-2xl bg-navy-950 text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
             <p className="font-display font-bold">
