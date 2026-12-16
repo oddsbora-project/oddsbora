@@ -1,105 +1,223 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Check, Crown, Loader2, ShieldCheck, X, AlertTriangle, Smartphone } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
-import { Check, Crown, Mail, Sparkles } from 'lucide-react'
+import { USAGE_EVENT, durationLabel, fmtEAT, useMySubscription, usePlans, type Plan } from '@/lib/subscription'
 
-interface Membership { tier: 'BORA_OPEN' | 'BORA_EDGE'; expires_at: string | null; price_kes: number; period_days: number }
+type PurchaseCheck = { action: 'new' | 'renew' | 'upgrade' | 'blocked'; reason?: string; current_plan?: string; current_expires_at?: string; new_expires_at?: string }
+type Phase = 'form' | 'sending' | 'pending' | 'success' | 'failed'
+const PENDING_KEY = 'oddsbora-pending-pay'
+const kes = (n: number) => (n === 0 ? 'Free' : `KSh ${n.toLocaleString('en-KE')}`)
 
-const OPEN_FEATURES = [
-  'Up to 3 public match analyses a day',
-  'Model probability against market probability',
-  'Confidence, risk and edge on every analysis',
-]
-const EDGE_FEATURES = [
-  'Every published match, up to 6 a day',
-  'Full reports: reasoning, key factors and sources',
-  'What could make each analysis wrong',
-  'Members-only analyses and archive',
-]
+function readPending(): { reference: string; plan: string; at: number } | null {
+  try { const v = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); return v && Date.now() - v.at < 15 * 60_000 ? v : null } catch { return null }
+}
+const savePending = (v: object | null) => { try { v ? localStorage.setItem(PENDING_KEY, JSON.stringify(v)) : localStorage.removeItem(PENDING_KEY) } catch { /* storage unavailable */ } }
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+function explain(c: PurchaseCheck | null, p: Plan): string {
+  if (!c) return ''
+  const dur = durationLabel(p.duration_hours)
+  if (c.action === 'new') return `Your ${p.name} access starts the moment M-Pesa confirms payment and runs for ${dur} from then. When it ends you return to RADA automatically.`
+  if (c.action === 'renew') return `You already have ${p.name}. Renewing adds ${dur} on top of your current expiry, so no time is lost. New expiry: ${fmtEAT(c.new_expires_at)}.`
+  if (c.action === 'upgrade') return `This upgrades you to ${p.name} straight away. Your remaining ${(c.current_plan || '').toUpperCase()} time is added on top of the ${dur}, so nothing is wasted. New expiry: ${fmtEAT(c.new_expires_at)}.`
+  if (c.reason === 'higher_plan_active') return `You already have ${(c.current_plan || '').toUpperCase()}, which includes everything in ${p.name}. You can renew it from this page instead.`
+  return 'This plan is not available right now.'
+}
 
-export default function Subscription() {
+function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void; onDone: () => void }) {
   const { user } = useAuth()
-  const [m, setM] = useState<Membership | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [phase, setPhase] = useState<Phase>('form')
+  const [phone, setPhone] = useState('')
+  const [check, setCheck] = useState<PurchaseCheck | null>(null)
+  const [configured, setConfigured] = useState<boolean | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [ref, setRef] = useState<string | null>(null)
+  const [final, setFinal] = useState<string | null>(null)
+  const [waited, setWaited] = useState(0)
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null } }
+  useEffect(() => stop, [])
 
   useEffect(() => {
-    supabase.rpc('my_membership').then(({ data, error }) => {
-      if (error || !data) setFailed(true); else setM(data as Membership)
-    })
-  }, [])
+    const p = readPending()
+    if (p && p.plan === plan.slug) { setRef(p.reference); setPhase('pending'); return }
+    supabase.rpc('plan_purchase_check', { p_plan: plan.slug }).then(({ data }) => setCheck(data as PurchaseCheck))
+    supabase.functions.invoke('smartpay-pay', { body: { action: 'config' } }).then(({ data }) => setConfigured(!!data?.configured))
+    if (user) supabase.from('profiles').select('phone').eq('id', user.id).maybeSingle().then(({ data }) => { if (data?.phone) setPhone((p) => p || String(data.phone)) })
+  }, [plan.slug, user])
 
-  const price = m?.price_kes ?? 59
-  const period = m?.period_days ?? 7
-  const isEdge = m?.tier === 'BORA_EDGE'
-  const daysLeft = m?.expires_at ? Math.max(0, Math.ceil((new Date(m.expires_at).getTime() - Date.now()) / 86_400_000)) : 0
+  const poll = useCallback(async (reference: string) => {
+    const { data } = await supabase.functions.invoke('smartpay-pay', { body: { action: 'status', reference } })
+    const s = data?.status as string | undefined
+    if (s === 'successful') { stop(); savePending(null); setPhase('success'); window.dispatchEvent(new Event(USAGE_EVENT)); onDone() }
+    else if (s && ['failed', 'cancelled', 'expired', 'mismatch'].includes(s)) { stop(); savePending(null); setFinal(s); setPhase('failed') }
+  }, [onDone])
 
-  const subject = encodeURIComponent('BORA EDGE access request')
-  const body = encodeURIComponent(`Hello OddsBora,\n\nI would like BORA EDGE (KSh ${price} for ${period} days).\nAccount email: ${user?.email ?? ''}\n\nPlease send me the payment steps.\n`)
+  useEffect(() => {
+    if (phase !== 'pending' || !ref) return
+    let n = 0
+    poll(ref)
+    timer.current = setInterval(() => { n += 1; setWaited(n * 4); if (n > 45) { stop(); return } poll(ref) }, 4000)
+    return stop
+  }, [phase, ref, poll])
 
+  async function pay() {
+    setErr(null); setPhase('sending')
+    const { data, error } = await supabase.functions.invoke('smartpay-pay', { body: { action: 'initiate', plan: plan.slug, phone } })
+    if (error || !data?.ok) {
+      const r = data?.reason
+      setErr(r === 'pending_exists' ? 'A payment prompt was just sent. Check your phone, or wait two minutes and try again.'
+        : r === 'rate_limited' ? 'Too many attempts. Please wait a few minutes.'
+        : r === 'higher_plan_active' ? 'You already have a higher plan active.'
+        : data?.error || 'We could not start the payment. Please try again.')
+      setPhase('form'); return
+    }
+    setRef(data.reference); savePending({ reference: data.reference, plan: plan.slug, at: Date.now() }); setPhase('pending')
+  }
+
+  const blocked = check?.action === 'blocked'
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
-      {/* Current plan */}
-      <div className="rounded-2xl bg-navy-950 text-white p-5">
-        <p className="text-xs font-display font-semibold uppercase tracking-[0.16em] text-white/40 mb-1">Your plan</p>
-        {m === null && !failed ? (
-          <div className="h-12 rounded-lg bg-white/5 animate-pulse" />
-        ) : failed ? (
-          <p className="text-sm text-white/60">We couldn't load your plan right now. Please try again shortly.</p>
-        ) : (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-signal-green">{plan.name}</p>
+            <h2 className="font-display text-xl font-bold text-navy-950">{kes(plan.price_kes)} · {durationLabel(plan.duration_hours)}</h2>
+          </div>
+          <button onClick={() => { stop(); onClose() }} aria-label="Close" className="rounded-full p-1.5 text-slate-400 hover:bg-black/5"><X size={18} /></button>
+        </div>
+
+        {phase === 'form' || phase === 'sending' ? (
           <>
-            <p className="font-display text-2xl font-bold flex items-center gap-2">
-              {isEdge && <Crown size={22} className="text-signal-green" />}
-              <span className={isEdge ? 'text-signal-green' : 'text-white'}>{isEdge ? 'BORA EDGE' : 'BORA OPEN'}</span>
-            </p>
-            <p className="text-sm text-white/60 mt-1">
-              {isEdge && m?.expires_at
-                ? `Active until ${fmt(m.expires_at)} (${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left). It returns to BORA OPEN automatically after that.`
-                : 'Free, with up to 3 public analyses a day.'}
-            </p>
+            <div className="mt-3 rounded-xl border border-black/5 bg-slate-50 p-3 text-sm leading-relaxed text-slate-600">
+              {check ? explain(check, plan) : <span className="inline-block h-10 w-full animate-pulse rounded bg-black/5" />}
+            </div>
+            {configured === false && <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> Payments are being set up and will be available shortly.</p>}
+            {!blocked && (
+              <>
+                <label className="mt-4 block text-xs font-semibold text-slate-500" htmlFor="mpesa">M-Pesa number</label>
+                <div className="relative mt-1">
+                  <Smartphone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input id="mpesa" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678"
+                    className="w-full rounded-xl border border-black/10 py-3 pl-9 pr-3 text-sm text-navy-950 outline-none focus:border-signal-green focus:ring-2 focus:ring-signal-green/20" />
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-400">You'll get an M-Pesa prompt on this number. We don't store your number.</p>
+              </>
+            )}
+            {err && <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+            <button disabled={blocked || phase === 'sending' || configured === false || !check || phone.replace(/\D/g, '').length < 9} onClick={pay}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-signal-green py-3 text-sm font-bold text-navy-950 transition disabled:opacity-40">
+              {phase === 'sending' ? <><Loader2 size={16} className="animate-spin" /> Sending prompt…</> : `Pay ${kes(plan.price_kes)} with M-Pesa`}
+            </button>
+            <p className="mt-3 text-center text-[11px] leading-relaxed text-slate-400">OddsBora provides sports intelligence and analytical insights, not guaranteed betting outcomes. 18+ only. Please gamble responsibly.</p>
           </>
+        ) : phase === 'pending' ? (
+          <div className="py-6 text-center">
+            <Loader2 size={34} className="mx-auto animate-spin text-signal-green" />
+            <p className="mt-4 font-display text-lg font-bold text-navy-950">Check your phone</p>
+            <p className="mt-1 text-sm text-slate-600">Enter your M-Pesa PIN to approve KSh {plan.price_kes}. We'll unlock {plan.name} as soon as the payment is confirmed.</p>
+            {waited >= 120 && <p className="mt-3 text-xs text-slate-500">Still waiting. If you've already paid, your access activates automatically, and you can close this window.</p>}
+            <p className="mt-3 text-[11px] text-slate-400">Closed your browser by mistake? Your access still activates once M-Pesa confirms.</p>
+            <button onClick={() => ref && poll(ref)} className="mt-4 rounded-full border border-black/10 px-4 py-2 text-xs font-semibold text-navy-950">Check again</button>
+          </div>
+        ) : phase === 'success' ? (
+          <div className="py-6 text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-signal-green/15"><Check size={28} className="text-signal-green" /></span>
+            <p className="mt-4 font-display text-lg font-bold text-navy-950">{plan.name} is active</p>
+            <p className="mt-1 text-sm text-slate-600">Payment confirmed. Your access is live now.</p>
+            <Link to="/markets" onClick={onClose} className="mt-4 inline-block rounded-xl bg-navy-950 px-5 py-2.5 text-sm font-semibold text-white">Go to Markets</Link>
+          </div>
+        ) : (
+          <div className="py-6 text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50"><X size={28} className="text-red-500" /></span>
+            <p className="mt-4 font-display text-lg font-bold text-navy-950">{final === 'cancelled' ? 'Payment cancelled' : final === 'expired' ? 'Prompt timed out' : final === 'mismatch' ? 'Payment needs review' : 'Payment did not go through'}</p>
+            <p className="mt-1 text-sm text-slate-600">{final === 'mismatch' ? "We couldn't verify the amount. Nothing was activated. Please contact support with your account number." : 'No access was activated and you were not charged for this attempt. You can try again.'}</p>
+            <button onClick={() => { setPhase('form'); setErr(null); setRef(null); setFinal(null) }} className="mt-4 rounded-xl bg-signal-green px-5 py-2.5 text-sm font-bold text-navy-950">Try again</button>
+          </div>
         )}
       </div>
+    </div>
+  )
+}
 
-      {/* Plans */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className={`rounded-2xl border p-5 bg-white ${!isEdge && m ? 'border-signal-green' : 'border-black/10'}`}>
-          <p className="font-display font-bold text-lg text-navy-950">BORA OPEN</p>
-          <p className="text-slate-500 text-sm mb-3">Free</p>
-          <p className="font-display text-3xl font-bold text-navy-950 mb-4">KSh 0</p>
-          <ul className="space-y-2 text-sm text-slate-600">
-            {OPEN_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="text-signal-green shrink-0 mt-0.5" />{f}</li>)}
-          </ul>
-        </div>
+export default function Subscription() {
+  const plans = usePlans()
+  const { sub, reload } = useMySubscription()
+  const [pay, setPay] = useState<Plan | null>(null)
+  useEffect(() => {
+    const p = readPending()
+    if (p && plans.length) { const pl = plans.find((x) => x.slug === p.plan); if (pl) setPay(pl) }
+  }, [plans])
 
-        <div className={`rounded-2xl p-5 bg-navy-950 text-white border ${isEdge ? 'border-signal-green' : 'border-navy-700'}`}>
-          <p className="font-display font-bold text-lg flex items-center gap-2"><span className="text-signal-green">BORA EDGE</span><Sparkles size={15} className="text-signal-yellow" /></p>
-          <p className="text-white/50 text-sm mb-3">{period} days of access</p>
-          <p className="font-display text-3xl font-bold mb-4">KSh {price}<span className="text-sm font-medium text-white/40"> / {period} days</span></p>
-          <ul className="space-y-2 text-sm text-white/70">
-            {EDGE_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="text-signal-green shrink-0 mt-0.5" />{f}</li>)}
-          </ul>
-        </div>
+  const cur = sub?.status === 'admin' ? 'admin' : sub?.plan
+  const rows: [string, (p: Plan) => string][] = [
+    ['Price', (p) => kes(p.price_kes)],
+    ['Access', (p) => durationLabel(p.duration_hours) === 'free' ? 'Always' : durationLabel(p.duration_hours)],
+    ['Full analyses a day', (p) => String(p.daily_analysis_limit)],
+    ['Members-only archive', (p) => (p.price_kes > 0 ? 'Yes' : '—')],
+    ['Track record', () => 'Yes'],
+  ]
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6">
+      <header className="text-center">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-signal-green">OddsBora plans</p>
+        <h1 className="mt-1 font-display text-3xl font-bold text-navy-950">Pick how deep you want to go</h1>
+        <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">Start free with RADA. Pay once for a day or a week. No auto-renewal, no hidden charges.</p>
+      </header>
+
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        {plans.map((p) => {
+          const hero = p.slug === 'mzito'
+          const mine = cur === p.slug
+          return (
+            <section key={p.slug} className={`relative flex flex-col rounded-3xl p-5 shadow-sm ${hero ? 'bg-navy-950 text-white ring-2 ring-signal-green md:-mt-2 md:pb-7' : 'border border-black/10 bg-white text-navy-950'}`}>
+              {hero && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-signal-green px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-navy-950">Best value</span>}
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold">{p.name}</h2>
+                {hero && <Crown size={18} className="text-signal-green" />}
+              </div>
+              <p className={`mt-1 text-sm ${hero ? 'text-white/70' : 'text-slate-500'}`}>{p.tagline}</p>
+              <p className="mt-4 font-display text-4xl font-bold">{kes(p.price_kes)}</p>
+              <p className={`text-xs ${hero ? 'text-white/50' : 'text-slate-400'}`}>{p.price_kes ? `for ${durationLabel(p.duration_hours)}` : 'no payment needed'}</p>
+              <ul className="mt-4 flex-1 space-y-2 text-sm">
+                {(p.features ?? []).map((f) => <li key={f} className="flex items-start gap-2"><Check size={15} className="mt-0.5 shrink-0 text-signal-green" /><span className={hero ? 'text-white/85' : 'text-slate-600'}>{f}</span></li>)}
+              </ul>
+              {p.price_kes === 0 ? (
+                <p className={`mt-5 rounded-xl py-2.5 text-center text-sm font-semibold ${mine ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400'}`}>{mine ? 'Your current plan' : 'Included for everyone'}</p>
+              ) : (
+                <button onClick={() => setPay(p)} className={`mt-5 rounded-xl py-3 text-sm font-bold transition active:scale-[.98] ${hero ? 'bg-signal-green text-navy-950' : 'bg-navy-950 text-white'}`}>
+                  {mine ? `Renew ${p.name}` : `Get ${p.name}`}
+                </button>
+              )}
+            </section>
+          )
+        })}
       </div>
 
-      {/* How to get EDGE */}
-      {!isEdge && (
-        <div className="rounded-2xl border border-black/10 bg-white p-5">
-          <p className="font-display font-bold text-navy-950 mb-1">Get BORA EDGE</p>
-          <p className="text-sm text-slate-600 mb-4">
-            Online checkout isn't switched on yet. Send us a request and we'll reply with the payment steps, then activate your access on this account once payment is confirmed.
-          </p>
-          <a href={`mailto:support@oddsbora.co.ke?subject=${subject}&body=${body}`} className="inline-flex items-center gap-2 rounded-full bg-signal-green text-navy-950 text-sm font-semibold px-5 py-2.5">
-            <Mail size={15} /> Request BORA EDGE
-          </a>
-          <p className="text-xs text-slate-400 mt-3">Payments are final and non-refundable, as set out in the Terms of Service.</p>
+      {sub?.status === 'active' && (
+        <p className="mt-4 rounded-2xl border border-black/5 bg-slate-50 p-3 text-center text-sm text-slate-600">
+          You have <b className="text-navy-950">{sub.plan_name}</b> until <b className="text-navy-950">{fmtEAT(sub.expires_at)}</b>. Renewing adds time to it, and upgrading keeps your remaining time.
+        </p>
+      )}
+
+      {plans.length > 0 && (
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-black/10 bg-white">
+          <table className="w-full min-w-[420px] text-sm">
+            <thead><tr className="border-b border-black/5 text-left text-xs uppercase tracking-wide text-slate-400"><th className="p-3 font-semibold">Compare</th>{plans.map((p) => <th key={p.slug} className="p-3 font-bold text-navy-950">{p.name}</th>)}</tr></thead>
+            <tbody>{rows.map(([l, f]) => <tr key={l} className="border-b border-black/5 last:border-0"><td className="p-3 text-slate-500">{l}</td>{plans.map((p) => <td key={p.slug} className="p-3 font-semibold text-navy-950">{f(p)}</td>)}</tr>)}</tbody>
+          </table>
         </div>
       )}
 
-      <p className="text-xs text-slate-400 text-center">
-        Analyses are AI-assisted, reviewed by us, and never a guarantee. OddsBora is not a bookmaker. 18+ only.
-      </p>
+      <div className="mt-6 flex items-start gap-2.5 rounded-2xl bg-black/[0.03] p-4 text-xs leading-relaxed text-slate-600">
+        <ShieldCheck size={16} className="mt-0.5 shrink-0 text-signal-green" />
+        <p>OddsBora provides sports intelligence and analytical insights, not guaranteed betting outcomes. 18+ only. Please gamble responsibly. Your plan is activated only after M-Pesa confirms payment, and the time counts from that moment. Your daily allowance resets at midnight EAT.</p>
+      </div>
+
+      {pay && <PayDialog plan={pay} onClose={() => setPay(null)} onDone={reload} />}
     </div>
   )
 }
