@@ -56,7 +56,7 @@ export default function Members() {
     <div className="max-w-4xl mx-auto text-white space-y-5">
       <div>
         <h1 className="text-xl font-bold">Memberships</h1>
-        <p className="text-sm text-white/50 mt-1">Grant, extend, suspend or revoke BORA EDGE. Expired access returns to BORA OPEN on its own. Every change is logged.</p>
+        <p className="text-sm text-white/50 mt-1">Grant, extend, suspend or revoke paid access (treated as MZITO). Expired access returns to the free RADA plan on its own. Paid customers appear on the Subscriptions page. Every change is logged.</p>
       </div>
 
       <div className="relative">
@@ -79,13 +79,13 @@ export default function Members() {
                     <p className="text-xs text-white/50 truncate">{r.email}</p>
                   </div>
                   <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full ${isEdge ? 'bg-signal-green/15 text-signal-green' : 'bg-white/10 text-white/60'}`}>
-                    {isEdge && <Crown size={12} />} {isEdge ? 'BORA EDGE' : 'BORA OPEN'}
+                    {isEdge && <Crown size={12} />} {isEdge ? 'PAID ACCESS' : 'RADA (free)'}
                   </span>
                 </div>
 
                 {r.membership_id && (
                   <p className="text-xs text-white/50 mt-2">
-                    Latest EDGE membership: <span className={r.status === 'active' ? 'text-white/80' : 'text-signal-yellow'}>{r.status}</span>
+                    Latest paid membership: <span className={r.status === 'active' ? 'text-white/80' : 'text-signal-yellow'}>{r.status}</span>
                     {r.expires_at && <> · {isEdge ? 'expires' : 'expired'} {fmt(r.expires_at)}</>}
                   </p>
                 )}
@@ -93,7 +93,7 @@ export default function Members() {
                 <div className="flex flex-wrap items-center gap-2 mt-3">
                   <input value={days[r.user_id] ?? ''} onChange={(e) => setDays((s) => ({ ...s, [r.user_id]: e.target.value.replace(/\D/g, '') }))} inputMode="numeric" placeholder="7" className={`${inp} w-16 text-center`} />
                   <span className="text-xs text-white/40">days</span>
-                  <button disabled={!!busy} onClick={() => act('g' + r.user_id, 'admin_grant_membership', { p_user: r.user_id, p_tier: 'BORA_EDGE', p_days: d, p_starts: null, p_note: null }, `Granted ${d} days of BORA EDGE.`)} className={`${btn} bg-signal-green text-navy-950`}>
+                  <button disabled={!!busy} onClick={() => act('g' + r.user_id, 'admin_grant_membership', { p_user: r.user_id, p_tier: 'BORA_EDGE', p_days: d, p_starts: null, p_note: null }, `Granted ${d} days of paid access.`)} className={`${btn} bg-signal-green text-navy-950`}>
                     {busy === 'g' + r.user_id && <Loader2 size={12} className="animate-spin" />} Grant
                   </button>
                   {r.membership_id && (
@@ -106,7 +106,7 @@ export default function Members() {
                         <button disabled={!!busy} onClick={() => act('a' + r.user_id, 'admin_set_membership_status', { p_membership: r.membership_id, p_status: 'active', p_note: null }, 'Reinstated.')} className={`${btn} bg-white/10`}>Reinstate</button>
                       )}
                       {r.status !== 'revoked' && (
-                        <button disabled={!!busy} onClick={() => { if (window.confirm(`Revoke BORA EDGE for ${r.email}?`)) act('r' + r.user_id, 'admin_set_membership_status', { p_membership: r.membership_id, p_status: 'revoked', p_note: null }, 'Revoked.') }} className={`${btn} bg-red-500/15 text-red-300`}>Revoke</button>
+                        <button disabled={!!busy} onClick={() => { if (window.confirm(`Revoke paid access for ${r.email}?`)) act('r' + r.user_id, 'admin_set_membership_status', { p_membership: r.membership_id, p_status: 'revoked', p_note: null }, 'Revoked.') }} className={`${btn} bg-red-500/15 text-red-300`}>Revoke</button>
                       )}
                     </>
                   )}
