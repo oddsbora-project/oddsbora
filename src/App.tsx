@@ -37,6 +37,7 @@ import AdminOdds from '@/pages/admin/Odds'
 import AdminPredictions from '@/pages/admin/Predictions'
 import AdminUsers from '@/pages/admin/Users'
 import AdminDesk from '@/pages/admin/Desk'
+import AdminPosters from '@/pages/admin/Posters'
 import AdminTeam from '@/pages/admin/Team'
 import AdminResults from '@/pages/admin/Results'
 import OddsFinder from '@/pages/admin/OddsFinder'
@@ -93,6 +94,7 @@ export default function App() {
             <Route element={<AdminLayout />}>
               <Route path="admin" element={<AdminOverview />} />
               <Route path="admin/desk" element={<AdminDesk />} />
+              <Route path="admin/posters" element={<AdminPosters />} />
               <Route path="admin/team" element={<AdminTeam />} />
               <Route path="admin/results" element={<AdminResults />} />
               <Route path="admin/members" element={<AdminMembers />} />
