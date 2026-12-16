@@ -8,10 +8,20 @@ import { USAGE_EVENT, durationLabel, fmtEAT, useMySubscription, usePlans, type P
 type PurchaseCheck = { action: 'new' | 'renew' | 'upgrade' | 'blocked'; reason?: string; current_plan?: string; current_expires_at?: string; new_expires_at?: string }
 type Phase = 'form' | 'sending' | 'pending' | 'success' | 'failed'
 const PENDING_KEY = 'oddsbora-pending-pay'
+// An M-Pesa prompt lives for about a minute or two on the phone. A pending payment is remembered for 3 minutes at most,
+// and the waiting screen gives up after 2 minutes, so a stuck prompt can never come back later.
+const PENDING_TTL_MS = 3 * 60_000
+const POLL_EVERY_MS = 4000
+const MAX_POLLS = 30 // 30 x 4s = 2 minutes
 const kes = (n: number) => (n === 0 ? 'Free' : `KSh ${n.toLocaleString('en-KE')}`)
 
 function readPending(): { reference: string; plan: string; at: number } | null {
-  try { const v = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); return v && Date.now() - v.at < 15 * 60_000 ? v : null } catch { return null }
+  try {
+    const v = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null')
+    if (v && Date.now() - v.at < PENDING_TTL_MS) return v
+    if (v) localStorage.removeItem(PENDING_KEY) // expired: forget it so it never reopens
+    return null
+  } catch { return null }
 }
 const savePending = (v: object | null) => { try { v ? localStorage.setItem(PENDING_KEY, JSON.stringify(v)) : localStorage.removeItem(PENDING_KEY) } catch { /* storage unavailable */ } }
 
@@ -36,6 +46,7 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
   const [final, setFinal] = useState<string | null>(null)
   const [waited, setWaited] = useState(0)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const settled = useRef(false) // true once the payment reached a final state
 
   const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null } }
   useEffect(() => stop, [])
@@ -51,17 +62,34 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
   const poll = useCallback(async (reference: string) => {
     const { data } = await supabase.functions.invoke('smartpay-pay', { body: { action: 'status', reference } })
     const s = data?.status as string | undefined
-    if (s === 'successful') { stop(); savePending(null); setPhase('success'); window.dispatchEvent(new Event(USAGE_EVENT)); onDone() }
-    else if (s && ['failed', 'cancelled', 'expired', 'mismatch'].includes(s)) { stop(); savePending(null); setFinal(s); setPhase('failed') }
+    if (s === 'successful') { settled.current = true; stop(); savePending(null); setPhase('success'); window.dispatchEvent(new Event(USAGE_EVENT)); onDone() }
+    else if (s && ['failed', 'cancelled', 'expired', 'mismatch'].includes(s)) { settled.current = true; stop(); savePending(null); setFinal(s); setPhase('failed') }
   }, [onDone])
 
   useEffect(() => {
     if (phase !== 'pending' || !ref) return
     let n = 0
+    settled.current = false
+    setWaited(0)
     poll(ref)
-    timer.current = setInterval(() => { n += 1; setWaited(n * 4); if (n > 45) { stop(); return } poll(ref) }, 4000)
+    timer.current = setInterval(async () => {
+      n += 1; setWaited(n * (POLL_EVERY_MS / 1000))
+      if (n >= MAX_POLLS) {
+        // Give up waiting: one last look, then reset so the next attempt starts clean.
+        stop()
+        await poll(ref)
+        if (!settled.current) { savePending(null); setFinal('timeout'); setPhase('failed') }
+        return
+      }
+      poll(ref)
+    }, POLL_EVERY_MS)
     return stop
   }, [phase, ref, poll])
+
+  // Closing the window never leaves a waiting screen behind. If the payment did go through, access still activates by itself.
+  function close() { stop(); if (phase === 'pending') savePending(null); onClose() }
+
+  function reset() { stop(); savePending(null); settled.current = false; setPhase('form'); setErr(null); setRef(null); setFinal(null); setWaited(0) }
 
   async function pay() {
     setErr(null); setPhase('sending')
@@ -74,10 +102,12 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
         : data?.error || 'We could not start the payment. Please try again.')
       setPhase('form'); return
     }
+    settled.current = false
     setRef(data.reference); savePending({ reference: data.reference, plan: plan.slug, at: Date.now() }); setPhase('pending')
   }
 
   const blocked = check?.action === 'blocked'
+  const secondsLeft = Math.max(0, MAX_POLLS * (POLL_EVERY_MS / 1000) - waited)
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
@@ -86,7 +116,7 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
             <p className="text-[11px] font-bold uppercase tracking-wider text-signal-green">{plan.name}</p>
             <h2 className="font-display text-xl font-bold text-navy-950">{kes(plan.price_kes)} · {durationLabel(plan.duration_hours)}</h2>
           </div>
-          <button onClick={() => { stop(); onClose() }} aria-label="Close" className="rounded-full p-1.5 text-slate-400 hover:bg-black/5"><X size={18} /></button>
+          <button onClick={close} aria-label="Close" className="rounded-full p-1.5 text-slate-400 hover:bg-black/5"><X size={18} /></button>
         </div>
 
         {phase === 'form' || phase === 'sending' ? (
@@ -118,9 +148,12 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
             <Loader2 size={34} className="mx-auto animate-spin text-signal-green" />
             <p className="mt-4 font-display text-lg font-bold text-navy-950">Check your phone</p>
             <p className="mt-1 text-sm text-slate-600">Enter your M-Pesa PIN to approve KSh {plan.price_kes}. We'll unlock {plan.name} as soon as the payment is confirmed.</p>
-            {waited >= 120 && <p className="mt-3 text-xs text-slate-500">Still waiting. If you've already paid, your access activates automatically, and you can close this window.</p>}
+            {waited >= 60 && <p className="mt-3 text-xs text-slate-500">Still waiting ({secondsLeft}s left). If you've already paid, your access activates automatically, and you can close this window.</p>}
             <p className="mt-3 text-[11px] text-slate-400">Closed your browser by mistake? Your access still activates once M-Pesa confirms.</p>
-            <button onClick={() => ref && poll(ref)} className="mt-4 rounded-full border border-black/10 px-4 py-2 text-xs font-semibold text-navy-950">Check again</button>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button onClick={() => ref && poll(ref)} className="rounded-full border border-black/10 px-4 py-2 text-xs font-semibold text-navy-950">Check again</button>
+              <button onClick={reset} className="rounded-full px-4 py-2 text-xs font-semibold text-slate-500 hover:bg-black/5">Cancel and start over</button>
+            </div>
           </div>
         ) : phase === 'success' ? (
           <div className="py-6 text-center">
@@ -132,9 +165,13 @@ function PayDialog({ plan, onClose, onDone }: { plan: Plan; onClose: () => void;
         ) : (
           <div className="py-6 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50"><X size={28} className="text-red-500" /></span>
-            <p className="mt-4 font-display text-lg font-bold text-navy-950">{final === 'cancelled' ? 'Payment cancelled' : final === 'expired' ? 'Prompt timed out' : final === 'mismatch' ? 'Payment needs review' : 'Payment did not go through'}</p>
-            <p className="mt-1 text-sm text-slate-600">{final === 'mismatch' ? "We couldn't verify the amount. Nothing was activated. Please contact support with your account number." : 'No access was activated and you were not charged for this attempt. You can try again.'}</p>
-            <button onClick={() => { setPhase('form'); setErr(null); setRef(null); setFinal(null) }} className="mt-4 rounded-xl bg-signal-green px-5 py-2.5 text-sm font-bold text-navy-950">Try again</button>
+            <p className="mt-4 font-display text-lg font-bold text-navy-950">{final === 'cancelled' ? 'Payment cancelled' : final === 'expired' || final === 'timeout' ? 'Prompt timed out' : final === 'mismatch' ? 'Payment needs review' : 'Payment did not go through'}</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {final === 'mismatch' ? "We couldn't verify the amount. Nothing was activated. Please contact support with your account number."
+                : final === 'timeout' ? "We didn't get a confirmation from M-Pesa. If you did pay, your access activates automatically within a minute or two. Otherwise you can try again."
+                : 'No access was activated and you were not charged for this attempt. You can try again.'}
+            </p>
+            <button onClick={reset} className="mt-4 rounded-xl bg-signal-green px-5 py-2.5 text-sm font-bold text-navy-950">Try again</button>
           </div>
         )}
       </div>
@@ -150,6 +187,11 @@ export default function Subscription() {
     const p = readPending()
     if (p && plans.length) { const pl = plans.find((x) => x.slug === p.plan); if (pl) setPay(pl) }
   }, [plans])
+  // If the plan became active after the payment started, the waiting payment is finished: forget it.
+  useEffect(() => {
+    const p = readPending()
+    if (p && sub?.status === 'active' && sub.starts_at && new Date(sub.starts_at).getTime() >= p.at - 60_000) savePending(null)
+  }, [sub])
 
   const cur = sub?.status === 'admin' ? 'admin' : sub?.plan
   const rows: [string, (p: Plan) => string][] = [
