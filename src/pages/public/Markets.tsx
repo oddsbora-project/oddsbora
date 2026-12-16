@@ -4,9 +4,10 @@ import { supabase } from '@/lib/supabase'
 import { useLiveTick } from '@/lib/live'
 import {
   TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
-  ChevronDown, Sparkles, Flame, ArrowRight,
+  ChevronDown, Sparkles, Flame, ArrowRight, Lock,
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
+import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -201,10 +202,22 @@ function Metric({ label, value, tone = 'text-navy-950' }: { label: string; value
   )
 }
 
+function AllowanceBar() {
+  const { sub } = useMySubscription()
+  if (!sub || sub.unlimited || sub.daily_limit == null) return null
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-black/5 bg-white px-3 py-2 text-xs text-slate-500">
+      <span><b className="text-navy-950">{sub.plan_name}</b> · full analyses today</span>
+      <span className="font-semibold text-navy-950">{sub.used_today} of {sub.daily_limit} used</span>
+    </div>
+  )
+}
+
 function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: string; index: number; isAdmin: boolean; form?: Form | null }) {
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<Details | null>(null)
   const [loading, setLoading] = useState(false)
+  const [lock, setLock] = useState<{ reason: string; used?: number; limit?: number } | null>(null)
   const m = r.match
   const finished = (m.status === 'FINISHED' || m.status === 'LIVE') && m.home_score != null && m.away_score != null
 
@@ -212,7 +225,15 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
     const next = !open
     setOpen(next)
     if (next && !details && !loading) {
-      setLoading(true)
+      setLoading(true); setLock(null)
+      // the server counts this analysis against today's allowance (once per report) and unlocks its details
+      const u = await supabase.rpc('unlock_analysis', { p_report: r.id })
+      const ur = u.data as { ok: boolean; reason?: string; used?: number; limit?: number } | null
+      if (u.error || !ur?.ok) {
+        setLock({ reason: u.error ? 'signin' : (ur?.reason ?? 'not_available'), used: ur?.used, limit: ur?.limit })
+        setLoading(false); return
+      }
+      window.dispatchEvent(new Event(USAGE_EVENT))
       const d = await supabase.from('analysis_report_details').select('reasoning, supporting_stats, uncertainties, extended').eq('report_id', r.id).maybeSingle()
       setDetails((d.data as Details) ?? null)
       setLoading(false)
@@ -252,7 +273,7 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
             <p className="text-sm font-semibold text-signal-green truncate">{r.featured_selection ?? 'No featured selection'}</p>
             <span className="flex items-center gap-1.5 shrink-0">
               {isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-violet-100 text-violet-700 px-2 py-0.5 rounded-full">Admin view</span>}
-              {r.visibility === 'MEMBERS_ONLY' ? <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full">Bora Edge</span> : isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Bora Open</span>}
+              {r.visibility === 'MEMBERS_ONLY' ? <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full">Premium</span> : isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Public</span>}
             </span>
           </div>
           {r.featured_selection ? (
@@ -296,7 +317,20 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
               </div>
             </div>
 
-            {loading ? (
+            {lock ? (
+              <div className="rounded-xl border border-black/10 bg-navy-950 p-4 text-white">
+                <p className="flex items-center gap-1.5 font-display font-bold"><Lock size={15} className="text-signal-green" />
+                  {lock.reason === 'signin' ? 'Sign in to open the full report' : lock.reason === 'limit_reached' ? "You've used today's analyses" : 'Not available on your plan'}</p>
+                <p className="mt-1 text-xs text-white/65">
+                  {lock.reason === 'signin' ? 'A free RADA account gives you full analyses every day.'
+                    : lock.reason === 'limit_reached' ? `Your plan includes ${lock.limit} full analyses a day (${lock.used} used). It resets at midnight EAT. Reports you already opened stay open.`
+                    : 'Upgrade to see members-only analyses.'}
+                </p>
+                <Link to={lock.reason === 'signin' ? '/login' : '/subscription'} className="mt-3 inline-block rounded-full bg-signal-green px-4 py-2 text-xs font-bold text-navy-950">
+                  {lock.reason === 'signin' ? 'Sign in' : 'See plans'}
+                </Link>
+              </div>
+            ) : loading ? (
               <div className="h-16 rounded-xl bg-black/5 animate-pulse" />
             ) : (
               <>
@@ -408,7 +442,7 @@ export default function Markets() {
       setResults((prev) => { const n = { ...prev }; (pr.data ?? []).forEach((p: { report_id: string; settlement_result: string }) => { if (p.settlement_result !== 'PENDING') n[p.report_id] = p.settlement_result }); return n })
     }
     if (rows.length) {
-      const fr = await supabase.from('analysis_report_details').select('report_id, form:supporting_stats->sections->form').in('report_id', rows.map((x) => x.id))
+      const fr = await supabase.rpc('report_forms', { p_ids: rows.map((x) => x.id) })
       const byId = new Map(rows.map((x) => [x.id, x]))
       setForms((prev) => {
         const n = { ...prev }
@@ -449,6 +483,7 @@ export default function Markets() {
   const dayReports = byDay[day] ?? []
   const isLoading = loadedFor !== day
   const isEdge = tier === 'BORA_EDGE' || isAdmin
+  const paidPlans = usePlans().filter((p) => p.price_kes > 0)
   const isArchive = day < TODAY
   const strip = useMemo(() => Array.from({ length: 9 }, (_, i) => shiftKey(day < TODAY || day > PUBLISH_END ? day : TODAY, i - 3)), [day])
 
@@ -559,16 +594,23 @@ export default function Markets() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">{dayReports.map((r, i) => <ReportCard key={r.id} r={r} isAdmin={isAdmin} index={i} result={results[r.id]} form={forms[r.id]} />)}</div>
+        <div className="space-y-3">
+          <AllowanceBar />
+          {dayReports.map((r, i) => <ReportCard key={r.id} r={r} isAdmin={isAdmin} index={i} result={results[r.id]} form={forms[r.id]} />)}
+        </div>
       )}
 
       {!isEdge && !isLoading && !isAdmin && (
         <div className="mt-5 rounded-2xl bg-navy-950 text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
-            <p className="font-display font-bold"><span className="text-signal-green">BORA EDGE</span> · KSh 59 / 7 days</p>
-            <p className="text-white/60 text-xs mt-1">More matches: up to 6 a day plus the members-only archive. Full reports are free for everyone on BORA OPEN, which shows up to 3 matches a day.</p>
+            <p className="font-display font-bold">
+              {paidPlans.map((p, i) => <span key={p.slug}>{i > 0 && ' · '}<span className="text-signal-green">{p.name}</span> KSh {p.price_kes} / {durationLabel(p.duration_hours)}</span>)}
+            </p>
+            <p className="text-white/60 text-xs mt-1">
+              {paidPlans.length ? `Open more full analyses each day (up to ${Math.max(...paidPlans.map((p) => p.daily_analysis_limit))}) and the members-only archive.` : 'Open more full analyses each day and the members-only archive.'} RADA is free and always on.
+            </p>
           </div>
-          <Link to="/subscription" className="text-center text-sm font-semibold bg-signal-green text-navy-950 px-5 py-2 rounded-full">Get BORA EDGE</Link>
+          <Link to="/subscription" className="text-center text-sm font-semibold bg-signal-green text-navy-950 px-5 py-2 rounded-full">See plans</Link>
         </div>
       )}
 
