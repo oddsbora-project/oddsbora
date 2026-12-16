@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { useLiveTick, useOnlineCount } from '@/lib/live'
+import SubscriptionStatus from '@/components/SubscriptionStatus'
 
 interface Account {
   id: string; email: string | null; full_name: string | null; nickname: string | null; phone: string | null; avatar_url: string | null
@@ -20,7 +21,6 @@ interface Stats {
   signups: { day: string; n: number }[]; recent_users: { account_number: string; name: string | null; created_at: string }[]
 }
 
-const PRICE = 59
 const dt = (iso: string) => new Date(iso).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Nairobi' })
 const card = 'rounded-2xl border border-black/10 bg-white p-4 shadow-sm'
 const input = 'w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm text-navy-950 outline-none transition focus:border-signal-green focus:ring-2 focus:ring-signal-green/20'
@@ -54,20 +54,22 @@ function Copyable({ text, label }: { text: string; label: string }) {
 function AdminPulse({ isSuper }: { isSuper: boolean }) {
   const [s, setS] = useState<Stats | null>(null)
   const [err, setErr] = useState(false)
+  const [rev, setRev] = useState<{ total: number; paid: number } | null>(null)
   const online = useOnlineCount()
   const tick = useLiveTick(['memberships'])
   useEffect(() => {
     let on = true
     const load = () => supabase.rpc('admin_account_stats').then(({ data, error }) => { if (!on) return; if (error) setErr(true); else { setErr(false); setS(data as Stats) } })
-    load(); const id = setInterval(load, 30_000)
+    const loadRev = () => supabase.rpc('admin_subscription_overview').then(({ data }) => { if (on && data) setRev({ total: Number((data as { revenue_total: number }).revenue_total), paid: Number((data as { successful: number }).successful) }) })
+    load(); loadRev(); const id = setInterval(() => { load(); loadRev() }, 30_000)
     return () => { on = false; clearInterval(id) }
   }, [tick])
   const max = Math.max(1, ...(s?.signups.map((x) => x.n) ?? [1]))
-  const revenue = (s?.paid_passes ?? 0) * PRICE
+  const revenue = rev?.total ?? 0
   const tiles = s ? [
     { i: <Users size={14} />, l: 'Total users', v: String(s.users_total), n: `+${s.users_24h} today · +${s.users_7d} this week` },
     { i: <Crown size={14} />, l: 'BORA EDGE active', v: String(s.edge_active), n: `${s.expiring_3d} expiring in 3 days` },
-    { i: <Wallet size={14} />, l: 'Revenue', v: `KSh ${revenue.toLocaleString('en-KE')}`, n: s.paid_passes ? `${s.paid_passes} paid ${s.paid_passes === 1 ? 'pass' : 'passes'}` : 'Payments are not live yet' },
+    { i: <Wallet size={14} />, l: 'Revenue', v: `KSh ${revenue.toLocaleString('en-KE')}`, n: rev?.paid ? `${rev.paid} confirmed ${rev.paid === 1 ? 'payment' : 'payments'}` : 'No confirmed payments yet' },
     { i: <Gift size={14} />, l: 'Referrals', v: String(s.referrals), n: `${s.granted_passes} passes granted by admins` },
   ] : []
   return (
@@ -183,8 +185,6 @@ export default function Profile() {
 
   const link = `https://oddsbora.co.ke/register?ref=${a.referral_code}`
   const shareText = `Join me on OddsBora for researched football analysis. ${link}`
-  const m = a.membership
-  const pct = m ? Math.max(0, Math.min(100, (m.days_left / m.total_days) * 100)) : 0
 
   return (
     <div className="mx-auto max-w-md space-y-4 px-4 py-6">
@@ -223,28 +223,10 @@ export default function Profile() {
       {/* subscription */}
       <section className={card}>
         <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500"><Crown size={14} className="text-signal-green" /> Subscription</p>
-        {m ? (
-          <>
-            <div className="mt-2 flex items-end justify-between gap-2">
-              <p className="font-display text-2xl font-bold text-navy-950">{m.days_left} <span className="text-base font-semibold text-slate-500">{m.days_left === 1 ? 'day' : 'days'} left</span></p>
-              <p className="text-xs text-slate-500">Ends {dt(m.expires_at)}</p>
-            </div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/5"><div className="h-full rounded-full bg-gradient-to-r from-signal-green to-sky-400 transition-all duration-700" style={{ width: `${pct}%` }} /></div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-              <div className="rounded-xl bg-slate-50 p-2.5"><p className="text-lg font-bold text-navy-950">{m.edge_matches}</p><p className="text-[11px] text-slate-500">analyses available this pass</p></div>
-              <div className="rounded-xl bg-slate-50 p-2.5"><p className="text-lg font-bold text-navy-950">6</p><p className="text-[11px] text-slate-500">matches a day included</p></div>
-            </div>
-            {m.days_left <= 2 && <Link to="/subscription" className="mt-3 block rounded-xl bg-signal-green py-2.5 text-center text-sm font-semibold text-navy-950">Renew BORA EDGE</Link>}
-          </>
-        ) : (
-          <>
-            <p className="mt-2 text-sm text-slate-600">You're on <b className="text-navy-950">BORA OPEN</b>: free, with up to 3 matches a day and full reports. <b className="text-navy-950">BORA EDGE</b> adds up to 6 matches a day and the members-only archive.</p>
-            <Link to="/subscription" className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-navy-950 py-2.5 text-sm font-semibold text-white">Get BORA EDGE · KSh {PRICE} / 7 days <ArrowRight size={14} /></Link>
-          </>
-        )}
+        <SubscriptionStatus />
         {a.history.length > 0 && (
           <div className="mt-4 border-t border-black/5 pt-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Pass history</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Access history</p>
             <ul className="mt-1 divide-y divide-black/5 text-sm">
               {a.history.map((h, i) => (
                 <li key={i} className="flex items-center justify-between gap-2 py-1.5">
