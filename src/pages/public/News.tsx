@@ -1,183 +1,156 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Newspaper, Clock, ChevronRight, TrendingUp, Calendar } from 'lucide-react'
+import { Flame, Newspaper, Search, TrendingUp, Video } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { ARTICLE_COLS, type Article, articlePath, useCategories } from '@/lib/news'
+import { CatPill, Meta, NewsCard, Thumb } from '@/components/news/NewsParts'
 
-const MOCK_NEWS = [
-  {
-    id: 1,
-    title: 'Brighton 3-0 Arsenal: Seagulls Stun Gunners in Premier League Showdown',
-    excerpt: 'Brighton produced a dominant second-half performance to secure a stunning 3-0 victory over Arsenal at the Amex Stadium, ending the Gunners\' perfect start to the season.',
-    category: 'Football',
-    league: 'Premier League',
-    date: '19 September 2026',
-    // UPDATED: Now pointing to your newly uploaded match image
-    image: '/Arsenal - Brighton.jpg', 
-    videoUrl: 'https://youtu.be/YV9GtBtNNpw?si=FEj0W1Zobjc29HEH',
-    content: `
-      Brighton & Hove Albion delivered a statement performance at the Amex Stadium on Saturday, dismantling defending Premier League champions Arsenal 3-0 in a match that will be remembered for its intensity and clinical finishing.
-
-      The Seagulls set the tone from the opening whistle, pressing Arsenal high and forcing errors. The breakthrough came in the 31st minute when captain Pascal Gross unleashed a stunning strike from outside the box, leaving goalkeeper David Raya with no chance. The goal was a reward for Brighton's relentless pressure and intelligent movement.
-
-      Just before half-time, the hosts doubled their lead through Charalambos Kostoulas. The goal came moments after Arsenal's Bukayo Saka had seen a close-range effort brilliantly saved by Bart Verbruggen, perfectly illustrating the sucker-punch nature of Brighton's counter-attacking play. Kostoulas finished coolly to send the home crowd into raptures.
-
-      Any hopes of an Arsenal comeback were extinguished nine minutes after the break. Chema Andrés rose highest to head home a Gross corner, marking his first goal for the club and sealing a famous victory. The goal capped a dominant period for Brighton, who continued to create chances and could have added a fourth, with Malick Yalcouye striking the woodwork and Matt O'Riley forcing another save from Raya.
-
-      The statistics paint a fascinating picture. Arsenal dominated possession with 60% of the ball and recorded a higher expected goals (xG) figure of 1.58 compared to Brighton's 1.30. However, the Gunners managed only two shots on target, a testament to Brighton's heroic defending which included 20 clearances, 11 interceptions, and five blocks. Mikel Arteta's side struggled to break down a well-organized and fiercely committed Brighton side, and the scoreline arguably flattered the visitors.
-
-      This result represents a significant blow to Arsenal's title defense, ending their nine-game winning streak in the league. Meanwhile, Brighton's victory, their biggest over Arsenal in head-to-head history, propels them up the table and serves as a major confidence boost. The Seagulls head into the international break with 10 points and a goal difference of +11, while Arsenal will have much to ponder.
-    `,
-  },
-  {
-    id: 2,
-    title: 'NBA Playoffs: Model Predicts Tight Series Ahead',
-    excerpt: 'Our AI probability model indicates a 52% chance for the underdogs in Game 3. Here is a breakdown of the key statistical mismatches.',
-    category: 'Basketball',
-    league: 'NBA',
-    date: '5 hours ago',
-    image: '/hero/oddsbora-hero-2.jpg',
-  },
-  {
-    id: 3,
-    title: 'Champions League Draw: Key Matchups Analyzed',
-    excerpt: 'The quarter-final draw has produced some heavyweight clashes. We look at the historical data and current form to project the most likely outcomes.',
-    category: 'Football',
-    league: 'UEFA Champions League',
-    date: '1 day ago',
-    image: '/hero/oddsbora-hero-1.jpg',
-  },
-  {
-    id: 4,
-    title: 'Boxing: Unified Title Fight Set for Next Month',
-    excerpt: 'An in-depth look at the punch accuracy and defensive stats of both fighters heading into the highly anticipated unification bout.',
-    category: 'Boxing',
-    league: 'World Title',
-    date: '2 days ago',
-    image: '/hero/oddsbora-hero-2.jpg',
-  },
-]
-
-const CATEGORIES = ['All', 'Football', 'Basketball', 'Boxing', 'Netball', 'Rugby']
+const PAGE = 12
 
 export default function News() {
-  const featuredArticle = MOCK_NEWS[0]
-  const remainingNews = MOCK_NEWS.slice(1)
+  const cats = useCategories()
+  const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats])
+  const [items, setItems] = useState<Article[]>([])
+  const [trending, setTrending] = useState<Article[]>([])
+  const [popular, setPopular] = useState<Article[]>([])
+  const [videos, setVideos] = useState<Article[]>([])
+  const [loading, setLoading] = useState(true)
+  const [more, setMore] = useState(false)
+  const [cat, setCat] = useState<string>('all')
+  const [comp, setComp] = useState<string>('all')
+  const [q, setQ] = useState('')
+  const [dq, setDq] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => { const t = setTimeout(() => setDq(q.trim()), 300); return () => clearTimeout(t) }, [q])
+  useEffect(() => { document.title = 'Sports News | OddsBora'; }, [])
+
+  const query = useCallback((from: number) => {
+    let r = supabase.from('news_articles').select(ARTICLE_COLS).order('published_at', { ascending: false }).range(from, from + PAGE - 1)
+    if (cat !== 'all') r = r.eq('category_id', cat)
+    if (comp !== 'all') r = r.eq('competition', comp)
+    if (dq.length >= 2) { const s = dq.replace(/[%,()]/g, ' '); r = r.or(`headline.ilike.%${s}%,excerpt.ilike.%${s}%,competition.ilike.%${s}%`) }
+    return r
+  }, [cat, comp, dq])
+
+  useEffect(() => {
+    let on = true
+    setLoading(true); setErr(null)
+    query(0).then(({ data, error }) => {
+      if (!on) return
+      if (error) setErr('Could not load news right now.')
+      const rows = (data as Article[]) ?? []
+      setItems(rows); setMore(rows.length === PAGE); setLoading(false)
+    })
+    return () => { on = false }
+  }, [query])
+
+  useEffect(() => {
+    supabase.rpc('news_trending', { p_limit: 5 }).then(({ data }) => setTrending((data as Article[]) ?? []))
+    supabase.from('news_articles').select(ARTICLE_COLS).order('view_count', { ascending: false }).limit(5).then(({ data }) => setPopular((data as Article[]) ?? []))
+    supabase.from('news_articles').select(ARTICLE_COLS).in('media_type', ['youtube', 'video']).order('published_at', { ascending: false }).limit(4).then(({ data }) => setVideos((data as Article[]) ?? []))
+  }, [])
+
+  async function loadMore() {
+    const { data } = await query(items.length)
+    const rows = (data as Article[]) ?? []
+    setItems((p) => [...p, ...rows.filter((r) => !p.some((x) => x.id === r.id))]); setMore(rows.length === PAGE)
+  }
+
+  const filtering = cat !== 'all' || comp !== 'all' || dq.length >= 2
+  const featured = !filtering ? (items.find((i) => i.is_featured) ?? items[0]) : undefined
+  const rest = featured ? items.filter((i) => i.id !== featured.id) : items
+  const competitions = useMemo(() => Array.from(new Set([...items, ...trending, ...popular].map((i) => i.competition).filter(Boolean) as string[])).sort(), [items, trending, popular])
+  const activeCats = cats.filter((c) => c.is_active)
+
+  const chip = (on: boolean) => `shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${on ? 'bg-navy-950 text-white' : 'bg-white text-navy-950 border border-black/10 hover:bg-black/5'}`
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 fade-up bg-white text-navy-950 min-h-screen">
-      
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl md:text-4xl font-display font-bold mb-2">Sports Intelligence News</h1>
-        <p className="text-slate-500 text-sm">
-          The latest results, analysis, and AI-driven insights from the leagues you follow.
-        </p>
+    <div className="mx-auto max-w-6xl px-4 py-6 md:py-10">
+      <header className="mb-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">OddsBora Newsroom</p>
+        <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">Sports news, checked before it is published</h1>
+        <p className="mt-2 max-w-2xl text-sm text-slate-500">Football, basketball, rugby and more. Every story lists its sources and is reviewed by our editors.</p>
+      </header>
+
+      <div className="relative mb-4">
+        <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search news, teams or competitions" aria-label="Search news"
+          className="w-full rounded-full border border-black/10 bg-white py-3 pl-11 pr-4 text-sm text-navy-950 outline-none focus:border-signal-green focus:ring-2 focus:ring-signal-green/20" />
       </div>
 
-      {/* Category Filter & Trending Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
-        <div className="flex gap-2 overflow-x-auto pb-2 sm:pb-0 w-full sm:w-auto">
-          {CATEGORIES.map((cat, i) => (
-            <button
-              key={cat}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-                i === 0 
-                  ? 'bg-navy-950 text-white' 
-                  : 'bg-black/5 text-slate-600 hover:bg-black/10'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        <button className={chip(cat === 'all')} onClick={() => setCat('all')}>All</button>
+        {activeCats.map((c) => <button key={c.id} className={chip(cat === c.id)} onClick={() => setCat(c.id)}>{c.name}</button>)}
+      </div>
+      {competitions.length > 0 && (
+        <div className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          <button className={chip(comp === 'all')} onClick={() => setComp('all')}>All competitions</button>
+          {competitions.map((c) => <button key={c} className={chip(comp === c)} onClick={() => setComp(c)}>{c}</button>)}
         </div>
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-400 uppercase tracking-widest bg-black/5 px-3 py-1.5 rounded-full">
-          <TrendingUp size={14} className="text-signal-green" />
-          Trending Now
+      )}
+
+      {err && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{err}</p>}
+
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-64 animate-pulse rounded-2xl bg-black/5" />)}</div>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-black/15 p-10 text-center">
+          <Newspaper className="mx-auto text-slate-300" size={36} />
+          <p className="mt-3 font-display text-lg font-bold text-navy-950">{filtering ? 'No stories match your filters' : 'No stories published yet'}</p>
+          <p className="mt-1 text-sm text-slate-500">{filtering ? 'Try a different search or category.' : 'Check back soon. New stories appear here as soon as they are approved.'}</p>
+          {filtering && <button onClick={() => { setCat('all'); setComp('all'); setQ('') }} className="mt-4 rounded-full bg-navy-950 px-5 py-2 text-xs font-bold text-white">Clear filters</button>}
         </div>
-      </div>
-
-      {/* Featured Article */}
-      <div className="mb-10">
-        <Link to={`/news/${featuredArticle.id}`} className="group relative block rounded-3xl overflow-hidden shadow-lg border border-black/10">
-          <div className="relative h-[300px] sm:h-[400px] w-full overflow-hidden bg-navy-950">
-            <img 
-              src={featuredArticle.image} 
-              alt={featuredArticle.title}
-              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80 group-hover:opacity-100"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-navy-950 via-navy-950/60 to-transparent" />
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+          <div>
+            {featured && (
+              <Link to={articlePath(featured)} className="group relative mb-6 block overflow-hidden rounded-3xl bg-navy-950">
+                <Thumb a={featured} eager className="aspect-[4/3] w-full sm:aspect-[16/9]" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-5 md:p-8">
+                  <CatPill name={catById.get(featured.category_id ?? '')?.name} dark />
+                  <h2 className="mt-3 font-display text-2xl font-extrabold leading-tight text-white md:text-4xl">{featured.headline}</h2>
+                  {featured.excerpt && <p className="mt-2 line-clamp-2 max-w-2xl text-sm text-white/80">{featured.excerpt}</p>}
+                  <div className="mt-3"><Meta a={featured} dark /></div>
+                </div>
+              </Link>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">{rest.map((a) => <NewsCard key={a.id} a={a} cat={catById.get(a.category_id ?? '')} />)}</div>
+            {more && <div className="mt-6 text-center"><button onClick={loadMore} className="rounded-full border border-black/15 bg-white px-6 py-2.5 text-sm font-bold text-navy-950 hover:bg-black/5">Load more</button></div>}
           </div>
-          
-          <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8">
-            <div className="flex items-center gap-3 mb-3">
-              <span className="bg-signal-green text-navy-950 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                {featuredArticle.category}
-              </span>
-              <span className="text-white/70 text-xs font-mono flex items-center gap-1">
-                <Clock size={12} /> {featuredArticle.date}
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-display font-bold text-white mb-2 leading-tight group-hover:text-signal-green transition-colors">
-              {featuredArticle.title}
-            </h2>
-            <p className="text-white/70 text-sm max-w-2xl line-clamp-2">
-              {featuredArticle.excerpt}
-            </p>
-          </div>
-        </Link>
-      </div>
 
-      {/* News Grid */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {remainingNews.map((article) => (
-          <Link 
-            key={article.id} 
-            to={`/news/${article.id}`}
-            className="group flex flex-col bg-white rounded-2xl border border-black/5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden"
-          >
-            <div className="relative h-48 w-full overflow-hidden bg-navy-950">
-              <img 
-                src={article.image} 
-                alt={article.title}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 opacity-90 group-hover:opacity-100"
-              />
-              <div className="absolute top-3 left-3">
-                <span className="bg-white/90 backdrop-blur-sm text-navy-950 text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider shadow-sm">
-                  {article.league}
-                </span>
-              </div>
-            </div>
-            
-            <div className="p-5 flex flex-col flex-1">
-              <div className="flex items-center gap-2 mb-2 text-xs text-slate-400 font-mono">
-                <Calendar size={12} />
-                {article.date}
-              </div>
-              <h3 className="font-bold text-navy-950 text-base mb-2 leading-snug group-hover:text-signal-green transition-colors line-clamp-2">
-                {article.title}
-              </h3>
-              <p className="text-slate-500 text-sm line-clamp-3 mb-4 flex-1">
-                {article.excerpt}
-              </p>
-              <div className="flex items-center text-signal-green text-sm font-semibold mt-auto">
-                Read Analysis <ChevronRight size={16} className="ml-1 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
+          <aside className="space-y-8">
+            {trending.length > 0 && <MiniList title="Trending" icon={<Flame size={16} className="text-orange-500" />} list={trending} />}
+            {popular.length > 0 && <MiniList title="Most read" icon={<TrendingUp size={16} className="text-signal-green" />} list={popular} />}
+          </aside>
+        </div>
+      )}
 
-      {/* Load More Button */}
-      <div className="mt-10 text-center">
-        <button className="btn-secondary inline-flex items-center gap-2">
-          <Newspaper size={16} />
-          Load More Stories
-        </button>
-      </div>
-
-      {/* Footer Disclaimer */}
-      <p className="text-slate-400 text-xs mt-12 text-center max-w-2xl mx-auto">
-        Sports news and analysis are provided for informational purposes. OddsBora does not guarantee outcomes or profits. 
-        Always refer to official league sources for verified results.
-      </p>
+      {videos.length > 0 && !filtering && (
+        <section className="mt-12">
+          <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-extrabold text-navy-950"><Video size={20} className="text-signal-green" /> Video highlights</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{videos.map((a) => <NewsCard key={a.id} a={a} cat={catById.get(a.category_id ?? '')} />)}</div>
+        </section>
+      )}
+      <p className="mt-12 text-center text-[11px] text-slate-400">18+ only. Sports content is for information, not a promise of any outcome. Play responsibly.</p>
     </div>
+  )
+}
+
+function MiniList({ title, icon, list }: { title: string; icon: React.ReactNode; list: Article[] }) {
+  return (
+    <section>
+      <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-extrabold text-navy-950">{icon}{title}</h2>
+      <ol className="space-y-3">
+        {list.map((a, i) => (
+          <li key={a.id}><Link to={articlePath(a)} className="group flex gap-3">
+            <span className="font-display text-2xl font-extrabold text-slate-200">{i + 1}</span>
+            <span className="min-w-0"><span className="line-clamp-3 text-sm font-bold leading-snug text-navy-950 group-hover:text-emerald-700">{a.headline}</span>
+              <span className="mt-1 block"><Meta a={a} /></span></span>
+          </Link></li>
+        ))}
+      </ol>
+    </section>
   )
 }
