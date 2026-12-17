@@ -39,22 +39,6 @@ const seg = (t: number, s: number, d: number) => ease((t - s) / d)
 function rng(seed: number) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296 }
 
 /* ───────── cinematic night-stadium background (shared by poster and video) ───────── */
-/** Diagonal repeating ODDSBORA wordmark pattern across the whole frame. */
-function watermarkPattern(c: Ctx, W: number, H: number) {
-  const fs = Math.round(Math.min(W, H) * 0.044)
-  c.save(); c.translate(W / 2, H / 2); c.rotate(-0.52)
-  c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.05)'
-  spaced(c, `${Math.round(fs * 0.18)}px`); c.font = `900 ${fs}px ${FONT}`
-  const tw = c.measureText('ODDSBORA').width, gx = tw + fs * 1.6, gy = fs * 2.7
-  const R = Math.hypot(W, H) / 2 + gx
-  let row = 0
-  for (let y = -R; y <= R; y += gy, row++) {
-    const off = (row % 2) * (gx / 2)
-    for (let x = -R - gx + off; x <= R; x += gx) c.fillText('ODDSBORA', x, y)
-  }
-  c.restore(); spaced(c, '0px')
-}
-
 function cover(c: Ctx, img: HTMLImageElement, W: number, H: number) {
   const k = Math.max(W / img.naturalWidth, H / img.naturalHeight)
   const w = img.naturalWidth * k, h = img.naturalHeight * k
@@ -66,14 +50,13 @@ function stadium(c: Ctx, W: number, H: number, ph = 0, photo: HTMLImageElement |
     // real stadium photograph, darkened so it stays behind the match information
     cover(c, photo, W, H)
     const sc = c.createLinearGradient(0, 0, 0, H)
-    sc.addColorStop(0, 'rgba(7,24,43,.80)'); sc.addColorStop(0.45, 'rgba(7,24,43,.58)'); sc.addColorStop(1, 'rgba(7,24,43,.90)')
+    sc.addColorStop(0, 'rgba(7,24,43,.42)'); sc.addColorStop(0.5, 'rgba(7,24,43,.34)'); sc.addColorStop(0.8, 'rgba(7,24,43,.55)'); sc.addColorStop(1, 'rgba(7,24,43,.82)')
     c.fillStyle = sc; c.fillRect(0, 0, W, H)
     const gl = c.createRadialGradient(W / 2, H * 0.15, 0, W / 2, H * 0.15, Math.max(W, H) * 0.6)
     gl.addColorStop(0, 'rgba(160,210,255,.12)'); gl.addColorStop(1, 'rgba(160,210,255,0)')
     c.fillStyle = gl; c.fillRect(0, 0, W, H)
-    watermarkPattern(c, W, H)
     const vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75)
-    vg.addColorStop(0, 'rgba(2,8,18,0)'); vg.addColorStop(1, 'rgba(2,8,18,.6)')
+    vg.addColorStop(0, 'rgba(2,8,18,0)'); vg.addColorStop(1, 'rgba(2,8,18,.45)')
     c.fillStyle = vg; c.fillRect(0, 0, W, H)
     return
   }
@@ -128,8 +111,6 @@ function stadium(c: Ctx, W: number, H: number, ph = 0, photo: HTMLImageElement |
   const haze = c.createLinearGradient(0, horizon - 40, 0, horizon + 90)
   haze.addColorStop(0, 'rgba(22,185,87,0)'); haze.addColorStop(0.5, 'rgba(22,185,87,.10)'); haze.addColorStop(1, 'rgba(22,185,87,0)')
   c.fillStyle = haze; c.fillRect(0, horizon - 40, W, 130)
-
-  watermarkPattern(c, W, H)
 
   // vignette keeps the edges quiet
   const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, R * 0.75)
