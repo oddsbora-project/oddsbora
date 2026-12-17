@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { type Article, ARTICLE_COLS, STATUS_LABEL, STATUS_TONE, type Source, articlePath, fmtDateTime, useCategories } from '@/lib/news'
+import { ArticleBody } from '@/components/news/NewsParts'
+import { Field, Notice, btnDanger, btnGhost, btnPrimary, card, eatToIso, inp } from './ui'
+import ImageStudio from './ImageStudio'
+
+interface Admin { input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
+interface Rev { id: string; headline_snapshot: string; content_snapshot: string; subtitle_snapshot: string | null; excerpt_snapshot: string | null; revision_reason: string | null; created_at: string }
+interface Draft { headline: string; subtitle: string; excerpt: string; content: string; category_id: string; competition: string; author_name: string; tags: string; featured_image_url: string; featured_image_alt: string; seo_title: string; seo_description: string; is_featured: boolean; is_trending: boolean }
+
+const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
+
+export default function ArticleEditor() {
+  const { id = '' } = useParams()
+  const cats = useCategories()
+  const [a, setA] = useState<Article | null>(null)
+  const [adm, setAdm] = useState<Admin | null>(null)
+  const [src, setSrc] = useState<Source[]>([])
+  const [revs, setRevs] = useState<Rev[]>([])
+  const [d, setD] = useState<Draft | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [msg, setMsg] = useState<{ k: 'ok' | 'error' | 'warn'; t: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [reason, setReason] = useState('')
+  const [resolve, setResolve] = useState('')
+  const [when, setWhen] = useState('')
+  const [studio, setStudio] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const [newSrc, setNewSrc] = useState('')
+
+  const load = useCallback(async () => {
+    const [x, y, s, r] = await Promise.all([
+      supabase.from('news_articles').select(ARTICLE_COLS).eq('id', id).maybeSingle(),
+      supabase.from('news_article_admin').select('input, research, validation, ai_generated, needs_review_reason, rejected_note').eq('article_id', id).maybeSingle(),
+      supabase.from('news_sources').select('id, publisher, source_title, source_url, published_at').eq('article_id', id).order('created_at'),
+      supabase.from('news_article_revisions').select('id, headline_snapshot, content_snapshot, subtitle_snapshot, excerpt_snapshot, revision_reason, created_at').eq('article_id', id).order('created_at', { ascending: false }),
+    ])
+    if (x.data) { setA(x.data as Article); setD(toDraft(x.data as Article)); setDirty(false) }
+    setAdm((y.data as Admin) ?? null); setSrc((s.data as Source[]) ?? []); setRevs((r.data as Rev[]) ?? [])
+  }, [id])
+  useEffect(() => { load() }, [load])
+  useEffect(() => { const h = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault() }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [dirty])
+
+  if (!a || !d) return <p className="text-sm text-slate-500">Loading…</p>
+  const live = a.status === 'PUBLISHED'
+  const upd = <K extends keyof Draft>(k: K, v: Draft[K]) => { setD({ ...d, [k]: v }); setDirty(true) }
+  const issues = adm?.validation?.issues ?? []
+  const critical = issues.filter((i) => i.level === 'critical')
+  const resolved = !!adm?.validation?.critical_resolved
+
+  async function run<T>(fn: () => PromiseLike<{ data?: T; error: { message: string } | null }>, ok: string) {
+    setBusy(true); setMsg(null)
+    const r = await fn()
+    setBusy(false)
+    if (r.error) { setMsg({ k: 'error', t: r.error.message }); return false }
+    setMsg({ k: 'ok', t: ok }); await load(); return true
+  }
+  const save = () => {
+    if (live && reason.trim().length < 3) { setMsg({ k: 'warn', t: 'Add a short reason for this edit. It is kept in the revision history.' }); return Promise.resolve(false) }
+    const patch = { ...d, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12), category_id: d.category_id || null, media_type: a.media_type === 'none' && d.featured_image_url ? 'image' : a.media_type }
+    return run(() => supabase.rpc('admin_news_save_article', { p_id: id, p_patch: patch, p_reason: reason || null }), 'Saved').then((ok) => { if (ok) setReason(''); return ok })
+  }
+  const act = async (action: string, extra: { at?: string; note?: string } = {}, label = 'Done') => {
+    if (dirty && !(await save())) return
+    await run(() => supabase.rpc('admin_news_set_status', { p_article: id, p_action: action, p_at: extra.at ?? null, p_note: extra.note ?? null }), label)
+  }
+  const addSource = async () => {
+    const list = [...src.map((s) => ({ publisher: s.publisher, source_title: s.source_title, source_url: s.source_url })), { publisher: null, source_title: null, source_url: newSrc.trim() }]
+    if (await run(() => supabase.rpc('admin_news_set_sources', { p_article: id, p_sources: list }), 'Source added')) setNewSrc('')
+  }
+  const removeSource = (sid: string) => run(() => supabase.rpc('admin_news_set_sources', { p_article: id, p_sources: src.filter((s) => s.id !== sid).map((s) => ({ publisher: s.publisher, source_title: s.source_title, source_url: s.source_url })) }), 'Source removed')
+
+  const reject = () => { const n = window.prompt('Why is this being rejected? (kept in the log)'); if (n !== null) act('reject', { note: n }, 'Rejected and archived') }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link to="/admin/newsroom/articles" className="flex items-center gap-1 text-xs font-bold text-slate-500"><ArrowLeft size={14} /> Articles</Link>
+        <div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${STATUS_TONE[a.status]}`}>{STATUS_LABEL[a.status]}</span>{live && <Link to={articlePath(a)} target="_blank" className="text-xs font-bold text-emerald-700">View live</Link>}</div>
+      </div>
+
+      {['RESEARCH_QUEUED', 'RESEARCHING', 'GENERATING', 'VALIDATING'].includes(a.status) && <Notice>The AI is still working on this draft. <button className="font-bold underline" onClick={load}>Refresh</button></Notice>}
+      {a.status === 'FAILED' && <Notice kind="error">Generation failed. Open AI queue to retry.</Notice>}
+      {adm?.needs_review_reason && <Notice kind="warn">Review needed: {adm.needs_review_reason}</Notice>}
+      {adm?.research?.video && adm.research.video.status && !['none', 'analysed'].includes(adm.research.video.status) && <Notice kind="warn">Video was not analysed ({adm.research.video.status.replace(/_/g, ' ')}). Anything about the footage must be checked by you.</Notice>}
+      {adm?.rejected_note && <Notice>Rejected: {adm.rejected_note}</Notice>}
+
+      {issues.length > 0 && (
+        <section className={`${card} space-y-2`}>
+          <h3 className="text-sm font-bold text-slate-800">Fact-check results {resolved && <span className="ml-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">critical issues marked resolved</span>}</h3>
+          {issues.map((i, n) => <p key={n} className={`rounded-lg px-3 py-2 text-xs ${i.level === 'critical' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}><b>{i.level === 'critical' ? 'Critical' : 'Warning'}:</b> {i.msg}</p>)}
+          {critical.length > 0 && !resolved && (
+            <div className="flex flex-col gap-2 sm:flex-row"><input className={inp} placeholder="What did you check or fix? (min 5 characters)" value={resolve} onChange={(e) => setResolve(e.target.value)} />
+              <button className={btnGhost} disabled={busy || resolve.trim().length < 5} onClick={() => run(() => supabase.rpc('admin_news_resolve_issues', { p_article: id, p_note: resolve }), 'Marked resolved').then(() => setResolve(''))}>Mark resolved</button></div>
+          )}
+        </section>
+      )}
+
+      <section className={`${card} space-y-3`}>
+        <Field label="Headline"><input className={inp} value={d.headline} maxLength={220} onChange={(e) => upd('headline', e.target.value)} /></Field>
+        <Field label="Subtitle"><input className={inp} value={d.subtitle} maxLength={400} onChange={(e) => upd('subtitle', e.target.value)} /></Field>
+        <Field label="Excerpt (shown on cards)"><textarea className={inp} rows={2} maxLength={400} value={d.excerpt} onChange={(e) => upd('excerpt', e.target.value)} /></Field>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Sport"><select className={inp} value={d.category_id} onChange={(e) => upd('category_id', e.target.value)}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Competition"><input className={inp} value={d.competition} onChange={(e) => upd('competition', e.target.value)} /></Field>
+          <Field label="Byline"><input className={inp} value={d.author_name} onChange={(e) => upd('author_name', e.target.value)} /></Field>
+        </div>
+        <Field label="Body" hint="Use a line starting with ## for a subheading. Leave a blank line between paragraphs."><textarea className={`${inp} font-mono`} rows={16} value={d.content} onChange={(e) => upd('content', e.target.value)} /></Field>
+        <Field label="Tags (comma separated)"><input className={inp} value={d.tags} onChange={(e) => upd('tags', e.target.value)} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="SEO title"><input className={inp} maxLength={120} value={d.seo_title} onChange={(e) => upd('seo_title', e.target.value)} /></Field>
+          <Field label="SEO description"><input className={inp} maxLength={200} value={d.seo_description} onChange={(e) => upd('seo_description', e.target.value)} /></Field>
+        </div>
+        <div className="flex gap-5 text-xs font-semibold text-slate-600">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={d.is_featured} onChange={(e) => upd('is_featured', e.target.checked)} /> Featured story</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={d.is_trending} onChange={(e) => upd('is_trending', e.target.checked)} /> Pin as trending</label>
+        </div>
+      </section>
+
+      <section className={`${card} space-y-3`}>
+        <h3 className="text-sm font-bold text-slate-800">Image</h3>
+        {d.featured_image_url && <img src={d.featured_image_url} alt="" className="w-full max-w-md rounded-lg" />}
+        <Field label="Alt text (describe the picture)"><input className={inp} value={d.featured_image_alt} onChange={(e) => upd('featured_image_alt', e.target.value)} /></Field>
+        <button className={btnGhost} onClick={() => setStudio((s) => !s)}>{studio ? 'Close Image Studio' : d.featured_image_url ? 'Replace image' : 'Add image'}</button>
+        {studio && <ImageStudio articleId={id} onSaved={(r) => { upd('featured_image_url', r.url); setStudio(false) }} />}
+      </section>
+
+      <section className={`${card} space-y-2`}>
+        <h3 className="text-sm font-bold text-slate-800">Sources</h3>
+        {src.length === 0 && <Notice kind="warn">No sources. Match and general stories need at least one before they can be published.</Notice>}
+        {src.map((s) => <div key={s.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-xs"><a className="truncate text-emerald-700 hover:underline" href={s.source_url} target="_blank" rel="noopener noreferrer">{s.publisher || s.source_url}</a><button className="text-red-600" onClick={() => removeSource(s.id)}>Remove</button></div>)}
+        <div className="flex gap-2"><input className={inp} placeholder="https://… (a page you have checked)" value={newSrc} onChange={(e) => setNewSrc(e.target.value)} /><button className={btnGhost} disabled={!/^https?:\/\//i.test(newSrc.trim()) || busy} onClick={addSource}>Add</button></div>
+      </section>
+
+      {adm?.research?.notes && (
+        <details className={card}><summary className="cursor-pointer text-sm font-bold text-slate-800">AI research notes</summary>
+          <pre className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{adm.research.notes}</pre></details>
+      )}
+
+      <section className={`${card} space-y-3`}>
+        {live && <Field label="Reason for this edit (kept in revision history)"><input className={inp} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {msg && <Notice kind={msg.k}>{msg.t}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          <button className={btnPrimary} disabled={busy || !dirty} onClick={save}>Save{dirty ? '' : 'd'}</button>
+          <button className={btnGhost} onClick={() => setPreview((p) => !p)}>{preview ? 'Hide preview' : 'Preview on phone'}</button>
+          {!live && a.status !== 'ARCHIVED' && <>
+            <button className={btnGhost} disabled={busy} onClick={() => act('approve', {}, 'Approved')}>Approve</button>
+            <button className={btnPrimary} disabled={busy} onClick={() => act('publish', {}, 'Published')}>Publish now</button>
+            <button className={btnDanger} disabled={busy} onClick={reject}>Reject</button>
+          </>}
+          {live && <button className={btnGhost} disabled={busy} onClick={() => act('unpublish', {}, 'Moved back to drafts')}>Unpublish</button>}
+          {a.status !== 'ARCHIVED' ? <button className={btnGhost} disabled={busy} onClick={() => act('archive', {}, 'Archived')}>Archive</button> : <button className={btnGhost} disabled={busy} onClick={() => act('restore', {}, 'Restored to drafts')}>Restore</button>}
+        </div>
+        {!live && a.status !== 'ARCHIVED' && (
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-end">
+            <Field label="Schedule (Nairobi time)"><input type="datetime-local" className={inp} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
+            <button className={btnGhost} disabled={busy || !when} onClick={() => act('schedule', { at: eatToIso(when) }, 'Scheduled')}>Schedule</button>
+            {a.status === 'SCHEDULED' && <span className="text-xs text-slate-500">Live {fmtDateTime(a.scheduled_at)}</span>}
+          </div>
+        )}
+      </section>
+
+      {preview && (
+        <section className="mx-auto w-[360px] max-w-full overflow-hidden rounded-[28px] border-[6px] border-slate-800 bg-white">
+          <div className="max-h-[640px] overflow-y-auto p-4">
+            <h1 className="border-l-4 border-emerald-500 pl-3 font-display text-2xl font-extrabold leading-tight text-navy-950">{d.headline || 'Headline'}</h1>
+            {d.subtitle && <p className="mt-2 text-sm text-slate-600">{d.subtitle}</p>}
+            {d.featured_image_url && <img src={d.featured_image_url} alt="" className="mt-3 w-full rounded-lg" />}
+            <div className="mt-4 text-sm"><ArticleBody content={d.content} /></div>
+          </div>
+        </section>
+      )}
+
+      {revs.length > 0 && (
+        <section className={`${card} space-y-2`}>
+          <h3 className="text-sm font-bold text-slate-800">Revision history</h3>
+          {revs.map((r) => (
+            <div key={r.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-2 text-xs">
+              <div className="min-w-0"><p className="truncate font-semibold text-slate-700">{r.headline_snapshot}</p><p className="text-slate-400">{fmtDateTime(r.created_at)}{r.revision_reason ? ` · ${r.revision_reason}` : ''}</p></div>
+              <button className={btnGhost} onClick={() => { setD({ ...d, headline: r.headline_snapshot, content: r.content_snapshot, subtitle: r.subtitle_snapshot ?? '', excerpt: r.excerpt_snapshot ?? '' }); setDirty(true); setMsg({ k: 'warn', t: 'Old version loaded into the form. Review it and save to restore.' }); window.scrollTo(0, 0) }}>Load</button>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  )
+}
