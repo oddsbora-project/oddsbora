@@ -106,7 +106,7 @@ function PosterCard({ row, dayRank }: { row: ReportRow; dayRank: number }) {
       <p className="text-xs text-slate-500">{d.country} · {d.league} · {d.shortDate} · {d.timeLabel} EAT · pick: <b className="text-slate-700">{d.selection || 'none'}</b></p>
 
       <div className="relative mt-3 overflow-hidden rounded-xl bg-slate-900">
-        <canvas ref={ref} className="block h-auto w-full" style={{ aspectRatio: '16 / 9' }} />
+        <canvas ref={ref} className="block h-auto w-full" style={{ aspectRatio: '16 / 10' }} />
         {!ready && <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-400"><Loader2 className="animate-spin" size={22} /></div>}
       </div>
 
@@ -124,7 +124,7 @@ function PosterCard({ row, dayRank }: { row: ReportRow; dayRank: number }) {
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={downloadPng} disabled={blocked} className={bGreen}><Download size={13} /> Poster PNG (1920×1080)</button>
+        <button onClick={downloadPng} disabled={blocked} className={bGreen}><Download size={13} /> Poster PNG (1920×1200)</button>
         <button onClick={makeVideo} disabled={blocked || vidBusy !== null} className={bGhost}>
           {vidBusy !== null ? <Loader2 size={13} className="animate-spin" /> : <Film size={13} />} {vidBusy !== null ? `Rendering ${Math.round(vidBusy * 100)}%` : vidUrl ? 'Re-render video' : 'Preview video (1080×1920)'}
         </button>
@@ -197,7 +197,7 @@ export default function Posters() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">Poster Studio</h1>
-          <p className="text-sm text-slate-500">Match Intelligence creatives for published RADA (free) matches: a 16:9 poster, a vertical video and a caption. Template {TEMPLATE_VERSION}.</p>
+          <p className="text-sm text-slate-500">Match Intelligence creatives for published RADA (free) matches: a 16:10 poster, a vertical video and a caption. Template {TEMPLATE_VERSION}.</p>
         </div>
         <div className="flex gap-2">
           <select value={scope} onChange={(e) => setScope(e.target.value as 'today' | 'upcoming')} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
