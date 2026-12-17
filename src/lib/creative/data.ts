@@ -9,6 +9,7 @@ export const SITE = 'oddsbora.co.ke'
 export const SITE_URL = 'https://oddsbora.co.ke'
 export const EMAIL = 'support@oddsbora.co.ke'
 export const RADA_DAILY_LIMIT = 2
+export const PACKAGE_NAME = 'Rada Free Daily Package'
 
 /** One row of analysis_reports joined to its match, exactly as the admin page loads it. */
 export interface ReportRow {
@@ -119,7 +120,7 @@ export function buildCaption(d: CreativeData): string {
     comp ? `🏆 ${comp}` : '',
     `${d.homeName} vs ${d.awayName}`,
     `📅 ${d.shortDate}  ⏰ ${d.timeLabel} EAT`,
-    `🎯 RADA FREE SELECTION: ${d.selection}`,
+    `🎯 ${PACKAGE_NAME}: ${d.selection}`,
     'Get your daily free football analysis with OddsBora.',
     `Explore more at ${SITE_URL}`,
     `Support: ${EMAIL}`,
