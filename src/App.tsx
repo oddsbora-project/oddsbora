@@ -38,6 +38,7 @@ import AdminPredictions from '@/pages/admin/Predictions'
 import AdminUsers from '@/pages/admin/Users'
 import AdminDesk from '@/pages/admin/Desk'
 import AdminPosters from '@/pages/admin/Posters'
+import AdminNewsroom from '@/pages/admin/newsroom/Newsroom'
 import AdminTeam from '@/pages/admin/Team'
 import AdminResults from '@/pages/admin/Results'
 import OddsFinder from '@/pages/admin/OddsFinder'
@@ -57,7 +58,7 @@ export default function App() {
           <Route path="how-it-works" element={<HowItWorks />} />
           <Route path="markets" element={<Markets />} />
           <Route path="news" element={<News />} />
-          <Route path="news/:id" element={<NewsDetail />} />
+          <Route path="news/:slug" element={<NewsDetail />} />
           <Route path="about" element={<About />} />
           <Route path="responsible-use" element={<ResponsibleUse />} />
           <Route path="privacy-policy" element={<PrivacyPolicy />} />
@@ -95,6 +96,7 @@ export default function App() {
               <Route path="admin" element={<AdminOverview />} />
               <Route path="admin/desk" element={<AdminDesk />} />
               <Route path="admin/posters" element={<AdminPosters />} />
+              <Route path="admin/newsroom/*" element={<AdminNewsroom />} />
               <Route path="admin/team" element={<AdminTeam />} />
               <Route path="admin/results" element={<AdminResults />} />
               <Route path="admin/members" element={<AdminMembers />} />
