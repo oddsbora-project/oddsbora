@@ -3,7 +3,7 @@ import { Download, Copy, Check, RefreshCw, Image as ImageIcon, Loader2, Film, Al
 import { supabase } from '@/lib/supabase'
 import { TEMPLATE_VERSION, RADA_DAILY_LIMIT, buildData, buildCaption, validate, type ReportRow, type QA, type RenderReport } from '@/lib/creative/data'
 import { loadAssets, type Assets } from '@/lib/creative/assets'
-import { renderPoster, recordVertical } from '@/lib/creative/render'
+import { renderPoster, recordVideo } from '@/lib/creative/render'
 
 /**
  * Poster Studio: the OddsBora Match Intelligence creative template (match-intel-v1).
@@ -81,7 +81,7 @@ function PosterCard({ row, dayRank }: { row: ReportRow; dayRank: number }) {
     if (blocked || !assets.current) return
     setErr(null); setVidBusy(0)
     try {
-      const r = await recordVertical(d, assets.current, (p) => setVidBusy(p))
+      const r = await recordVideo(d, assets.current, (p) => setVidBusy(p))
       if (!r) { setErr('This browser cannot record video. Use Chrome.'); return }
       setVidExt(r.ext); setVidUrl(URL.createObjectURL(r.blob))
     } finally { setVidBusy(null) }
@@ -89,7 +89,7 @@ function PosterCard({ row, dayRank }: { row: ReportRow; dayRank: number }) {
   const downloadVideo = async () => {
     if (!vidUrl || !okToRelease()) return
     const blob = await (await fetch(vidUrl)).blob()
-    save(blob, `oddsbora-rada-${slug(d.homeName)}-vs-${slug(d.awayName)}-1080x1920.${vidExt}`); void log('video')
+    save(blob, `oddsbora-rada-${slug(d.homeName)}-vs-${slug(d.awayName)}-1920x1080.${vidExt}`); void log('video')
   }
   const copy = async () => {
     try { await navigator.clipboard.writeText(caption); setCopied(true); setTimeout(() => setCopied(false), 1800); void log('caption') } catch { /* ignore */ }
@@ -126,14 +126,14 @@ function PosterCard({ row, dayRank }: { row: ReportRow; dayRank: number }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <button onClick={downloadPng} disabled={blocked} className={bGreen}><Download size={13} /> Poster PNG (1920×1200)</button>
         <button onClick={makeVideo} disabled={blocked || vidBusy !== null} className={bGhost}>
-          {vidBusy !== null ? <Loader2 size={13} className="animate-spin" /> : <Film size={13} />} {vidBusy !== null ? `Rendering ${Math.round(vidBusy * 100)}%` : vidUrl ? 'Re-render video' : 'Preview video (1080×1920)'}
+          {vidBusy !== null ? <Loader2 size={13} className="animate-spin" /> : <Film size={13} />} {vidBusy !== null ? `Rendering ${Math.round(vidBusy * 100)}%` : vidUrl ? 'Re-render video' : 'Preview video (1920×1080, 20s, with sound)'}
         </button>
       </div>
       {err && <p className="mt-2 text-xs text-red-600">{err}</p>}
 
       {vidUrl && (
-        <div className="mt-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <video src={vidUrl} controls playsInline className="max-h-80 rounded-lg bg-black" />
+        <div className="mt-3 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-start">
+          <video src={vidUrl} controls playsInline className="w-full max-w-md rounded-lg bg-black" />
           <div className="space-y-2">
             <p className="text-xs text-slate-500">Check the video, then download.</p>
             <button onClick={downloadVideo} className={bGreen}><Download size={13} /> Video {vidExt.toUpperCase()}</button>
@@ -197,7 +197,7 @@ export default function Posters() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">Poster Studio</h1>
-          <p className="text-sm text-slate-500">Match Intelligence creatives for published RADA (free) matches: a 16:10 poster, a vertical video and a caption. Template {TEMPLATE_VERSION}.</p>
+          <p className="text-sm text-slate-500">Match Intelligence creatives for published RADA (free) matches: a 16:10 poster, a landscape video with sound and a caption. Template {TEMPLATE_VERSION}.</p>
         </div>
         <div className="flex gap-2">
           <select value={scope} onChange={(e) => setScope(e.target.value as 'today' | 'upcoming')} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
