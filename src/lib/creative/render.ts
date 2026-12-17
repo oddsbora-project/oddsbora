@@ -6,7 +6,7 @@
 import { SITE, EMAIL, type CreativeData, type RenderReport } from './data'
 import type { Assets } from './assets'
 
-const NAVY = '#07182B', MID = '#0D2940', GREEN = '#16B957', DEEP = '#102F27', WHITE = '#FFFFFF', STEEL = '#8FA3B7'
+const NAVY = '#07182B', MID = '#0D2940', GREEN = '#16B957', WHITE = '#FFFFFF', STEEL = '#8FA3B7'
 const FONT = "Inter, Roboto, 'Helvetica Neue', Arial, sans-serif"
 
 export const POSTER_SIZE: [number, number] = [1920, 1080]
