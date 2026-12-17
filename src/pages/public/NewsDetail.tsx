@@ -1,60 +1,142 @@
-import { useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Clock, Eye, MessageCircle } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
 import YouTubePlayer from '@/components/YouTubePlayer'
+import { ARTICLE_COLS, type Article, type Source, articlePath, fmtDate, useCategories, viewerSession } from '@/lib/news'
+import { ArticleBody, CatPill, Comments, LikeButton, NewsCard, ShareBar, SourceList, Thumb } from '@/components/news/NewsParts'
 
-const MOCK_ARTICLES: Record<string, any> = {
-  '1': {
-    title: 'Brighton 3-0 Arsenal: Seagulls Stun Gunners in Premier League Showdown',
-    videoUrl: 'https://youtu.be/YV9GtBtNNpw?si=FEj0W1Zobjc29HEH', // <--- UPDATED LINK
-    content: `
-      Brighton & Hove Albion delivered a statement performance at the Amex Stadium on Saturday, dismantling defending Premier League champions Arsenal 3-0 in a match that will be remembered for its intensity and clinical finishing.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-      The Seagulls set the tone from the opening whistle, pressing Arsenal high and forcing errors. The breakthrough came in the 31st minute when captain Pascal Gross unleashed a stunning strike from outside the box, leaving goalkeeper David Raya with no chance. The goal was a reward for Brighton's relentless pressure and intelligent movement.
-
-      Just before half-time, the hosts doubled their lead through Charalambos Kostoulas. The goal came moments after Arsenal's Bukayo Saka had seen a close-range effort brilliantly saved by Bart Verbruggen, perfectly illustrating the sucker-punch nature of Brighton's counter-attacking play. Kostoulas finished coolly to send the home crowd into raptures.
-
-      Any hopes of an Arsenal comeback were extinguished nine minutes after the break. Chema Andrés rose highest to head home a Gross corner, marking his first goal for the club and sealing a famous victory. The goal capped a dominant period for Brighton, who continued to create chances and could have added a fourth, with Malick Yalcouye striking the woodwork and Matt O'Riley forcing another save from Raya.
-
-      The statistics paint a fascinating picture. Arsenal dominated possession with 60% of the ball and recorded a higher expected goals (xG) figure of 1.58 compared to Brighton's 1.30. However, the Gunners managed only two shots on target, a testament to Brighton's heroic defending which included 20 clearances, 11 interceptions, and five blocks. Mikel Arteta's side struggled to break down a well-organized and fiercely committed Brighton side, and the scoreline arguably flattered the visitors.
-
-      This result represents a significant blow to Arsenal's title defense, ending their nine-game winning streak in the league. Meanwhile, Brighton's victory, their biggest over Arsenal in head-to-head history, propels them up the table and serves as a major confidence boost. The Seagulls head into the international break with 10 points and a goal difference of +11, while Arsenal will have much to ponder.
-    `,
-    date: '19 September 2026',
-    league: 'Premier League',
-  },
+function setMeta(sel: string, attr: string, key: string, value: string) {
+  let el = document.head.querySelector<HTMLMetaElement>(sel)
+  if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el) }
+  el.setAttribute('content', value)
 }
 
 export default function NewsDetail() {
-  const { id } = useParams()
-  const article = MOCK_ARTICLES[id || '1']
+  const { slug = '' } = useParams()
+  const cats = useCategories()
+  const [a, setA] = useState<Article | null>(null)
+  const [sources, setSources] = useState<Source[]>([])
+  const [related, setRelated] = useState<Article[]>([])
+  const [state, setState] = useState<'loading' | 'ok' | 'missing'>('loading')
+  const counted = useRef<string | null>(null)
 
-  if (!article) return <div className="text-center py-20">Article not found</div>
+  useEffect(() => {
+    let on = true
+    setState('loading'); window.scrollTo(0, 0)
+    const col = UUID.test(slug) ? 'id' : 'slug'
+    supabase.from('news_articles').select(ARTICLE_COLS).eq(col, slug).maybeSingle().then(({ data }) => {
+      if (!on) return
+      if (!data) { setState('missing'); return }
+      setA(data as Article); setState('ok')
+    })
+    return () => { on = false }
+  }, [slug])
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 py-10 fade-up bg-white text-navy-950 min-h-screen">
-      <div className="mb-6">
-        <span className="text-signal-green text-xs font-mono uppercase tracking-widest bg-signal-green/10 px-3 py-1 rounded-full border border-signal-green/20">
-          {article.league}
-        </span>
-        <h1 className="text-3xl md:text-4xl font-display font-bold mt-4 mb-2 leading-tight">
-          {article.title}
-        </h1>
-        <p className="text-slate-400 text-sm font-mono">{article.date}</p>
-      </div>
+  useEffect(() => {
+    if (!a) return
+    supabase.from('news_sources').select('id, publisher, source_title, source_url, published_at').eq('article_id', a.id).order('created_at').then(({ data }) => setSources((data as Source[]) ?? []))
+    if (a.category_id) supabase.from('news_articles').select(ARTICLE_COLS).eq('category_id', a.category_id).neq('id', a.id).order('published_at', { ascending: false }).limit(3).then(({ data }) => setRelated((data as Article[]) ?? []))
+    if (counted.current !== a.id) {
+      counted.current = a.id
+      supabase.rpc('news_record_view', { p_article: a.id, p_session: viewerSession() }).then(() => undefined)
+    }
+  }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-      {/* YouTube Video Player */}
-      {article.videoUrl && (
-        <div className="mb-8">
-          <YouTubePlayer videoUrl={article.videoUrl} title={article.title} />
-        </div>
-      )}
+  const cat = useMemo(() => cats.find((c) => c.id === a?.category_id), [cats, a?.category_id])
 
-      <div className="prose prose-slate max-w-none">
-        {article.content.split('\n\n').map((paragraph: string, index: number) => (
-          <p key={index} className="text-slate-600 leading-relaxed mb-4">
-            {paragraph}
-          </p>
-        ))}
-      </div>
+  // SEO: title, description, canonical, Open Graph, Twitter, JSON-LD
+  useEffect(() => {
+    if (!a) return
+    const url = `${window.location.origin}${articlePath(a)}`
+    const title = `${a.seo_title || a.headline} | OddsBora`
+    const desc = a.seo_description || a.excerpt || ''
+    const img = a.featured_image_url || `${window.location.origin}/og-image.png`
+    const prev = document.title
+    document.title = title
+    setMeta('meta[name="description"]', 'name', 'description', desc)
+    setMeta('meta[property="og:title"]', 'property', 'og:title', a.seo_title || a.headline)
+    setMeta('meta[property="og:description"]', 'property', 'og:description', desc)
+    setMeta('meta[property="og:image"]', 'property', 'og:image', img)
+    setMeta('meta[property="og:url"]', 'property', 'og:url', url)
+    setMeta('meta[property="og:type"]', 'property', 'og:type', 'article')
+    setMeta('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary_large_image')
+    let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link) }
+    link.href = url
+    const ld = document.createElement('script')
+    ld.type = 'application/ld+json'; ld.id = 'news-jsonld'
+    ld.text = JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'NewsArticle', headline: a.headline, description: desc, image: [img],
+      datePublished: a.published_at, dateModified: a.last_material_update_at || a.published_at,
+      author: { '@type': 'Organization', name: a.author_name || 'OddsBora Editorial' },
+      publisher: { '@type': 'Organization', name: 'OddsBora', logo: { '@type': 'ImageObject', url: `${window.location.origin}/oddsbora-logo.png` } },
+      mainEntityOfPage: url,
+    })
+    document.head.appendChild(ld)
+    return () => { document.title = prev; ld.remove() }
+  }, [a])
+
+  if (state === 'loading') return <div className="mx-auto max-w-3xl px-4 py-10"><div className="h-8 w-2/3 animate-pulse rounded bg-black/5" /><div className="mt-6 aspect-video animate-pulse rounded-2xl bg-black/5" /></div>
+  if (state === 'missing' || !a) return (
+    <div className="mx-auto max-w-xl px-4 py-20 text-center">
+      <h1 className="font-display text-2xl font-extrabold text-navy-950">Story not found</h1>
+      <p className="mt-2 text-sm text-slate-500">It may have been moved or is no longer available.</p>
+      <Link to="/news" className="mt-5 inline-block rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white">Back to news</Link>
     </div>
+  )
+
+  const updated = a.last_material_update_at && a.published_at && new Date(a.last_material_update_at) > new Date(a.published_at)
+  return (
+    <article className="mx-auto max-w-3xl px-4 py-6 md:py-10">
+      <Link to="/news" className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-navy-950"><ArrowLeft size={14} /> All news</Link>
+      <div className="flex flex-wrap items-center gap-2"><CatPill name={cat?.name} />{a.competition && <span className="text-xs font-semibold text-slate-500">{a.competition}</span>}</div>
+      <h1 className="mt-3 border-l-4 border-signal-green pl-4 font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy-950 md:text-5xl">{a.headline}</h1>
+      {a.subtitle && <p className="mt-4 text-lg leading-snug text-slate-600 md:text-xl">{a.subtitle}</p>}
+
+      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-black/10 py-3 text-xs text-slate-500">
+        <span className="font-bold text-navy-950">{a.author_name || 'OddsBora Editorial'}</span>
+        <span>Published {fmtDate(a.published_at)}</span>
+        {updated && <span>Updated {fmtDate(a.last_material_update_at)}</span>}
+        <span className="flex items-center gap-1"><Clock size={12} />{a.reading_time} min read</span>
+        <span className="flex items-center gap-1"><Eye size={12} />{a.view_count.toLocaleString()} views</span>
+        <a href="#comments" className="flex items-center gap-1 hover:text-navy-950"><MessageCircle size={12} />{a.comment_count}</a>
+      </div>
+
+      <div className="mt-6">
+        {a.media_type === 'youtube' && a.youtube_video_id ? (
+          <YouTubePlayer videoUrl={`https://www.youtube.com/watch?v=${a.youtube_video_id}`} title={a.headline} />
+        ) : a.media_type === 'video' && a.video_url ? (
+          <div className="relative overflow-hidden rounded-2xl bg-black">
+            <video src={a.video_url} poster={a.featured_image_url ?? undefined} controls playsInline preload="metadata" className="aspect-video w-full" />
+            <img src="/email-logo.png" alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/oddsbora-logo.png' }} className="pointer-events-none absolute right-3 top-3 h-7 w-auto opacity-80" />
+          </div>
+        ) : a.featured_image_url ? (
+          <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-2xl object-cover" />
+        ) : <Thumb a={a} className="aspect-video rounded-2xl" />}
+      </div>
+
+      <div className="mt-8"><ArticleBody content={a.content} /></div>
+      <SourceList sources={sources} />
+
+      {a.tags?.length > 0 && <div className="mx-auto mt-6 flex max-w-[68ch] flex-wrap gap-2">{a.tags.map((t) => <span key={t} className="rounded-full bg-black/5 px-3 py-1 text-[11px] font-semibold text-slate-600">#{t}</span>)}</div>}
+
+      <div className="mx-auto mt-8 flex max-w-[68ch] flex-col gap-4 border-t border-black/10 pt-6">
+        <LikeButton article={a} />
+        <ShareBar title={a.headline} path={articlePath(a)} />
+      </div>
+
+      <Comments articleId={a.id} />
+
+      {related.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-4 font-display text-xl font-extrabold text-navy-950">Related stories</h2>
+          <div className="grid gap-4 sm:grid-cols-3">{related.map((r) => <NewsCard key={r.id} a={r} cat={cat} />)}</div>
+        </section>
+      )}
+      <p className="mt-10 text-center text-[11px] text-slate-400">Written with AI assistance and reviewed by OddsBora editors. 18+ only. Play responsibly.</p>
+    </article>
   )
 }
