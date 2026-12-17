@@ -441,6 +441,42 @@ export function scheduleAudio(ac: BaseAudioContext, out: AudioNode, T0: number) 
   }
 }
 
+/* ───────── OddsBora signature sound (public/sound/oddsbora-signature.mp3, 15 s) ─────────
+   The track starts at 5 s so its climax lands on the selection reveal (~14 s) and its
+   three-note signature lands on the closing card (~17.4 s). 0-5 s gets a short pad + riser. */
+const SIGNATURE_SOUND = '/sound/oddsbora-signature.mp3'
+const SIGNATURE_START = 5
+
+function scheduleSignature(ac: BaseAudioContext, out: AudioNode, T0: number, buf: AudioBuffer) {
+  const D = VIDEO_SECONDS
+  const master = ac.createGain()
+  master.gain.setValueAtTime(0.9, T0); master.gain.setValueAtTime(0.9, T0 + D - 0.6); master.gain.linearRampToValueAtTime(0, T0 + D - 0.05)
+  master.connect(out)
+  // intro: soft A-minor pad swelling with a rising noise riser into the beat at 5 s
+  const pad = ac.createGain()
+  pad.gain.setValueAtTime(0.0001, T0); pad.gain.exponentialRampToValueAtTime(0.16, T0 + 2.2); pad.gain.linearRampToValueAtTime(0.1, T0 + SIGNATURE_START - 0.05); pad.gain.linearRampToValueAtTime(0, T0 + SIGNATURE_START + 0.4)
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'
+  lp.frequency.setValueAtTime(500, T0); lp.frequency.exponentialRampToValueAtTime(3200, T0 + SIGNATURE_START)
+  pad.connect(lp); lp.connect(master)
+  for (const f of [110, 220, 261.63, 329.63]) {
+    for (const det of [-6, 6]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det
+      o.connect(pad); o.start(T0); o.stop(T0 + SIGNATURE_START + 0.5)
+    }
+  }
+  const nb = ac.createBuffer(1, Math.floor(ac.sampleRate * (SIGNATURE_START + 0.1)), ac.sampleRate)
+  const nd = nb.getChannelData(0)
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
+  const ns = ac.createBufferSource(); ns.buffer = nb
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8
+  bp.frequency.setValueAtTime(400, T0 + 1); bp.frequency.exponentialRampToValueAtTime(8000, T0 + SIGNATURE_START)
+  const ng = ac.createGain(); ng.gain.setValueAtTime(0.0001, T0 + 1); ng.gain.exponentialRampToValueAtTime(0.22, T0 + SIGNATURE_START - 0.05); ng.gain.linearRampToValueAtTime(0, T0 + SIGNATURE_START + 0.05)
+  ns.connect(bp); bp.connect(ng); ng.connect(master); ns.start(T0 + 1, 0, SIGNATURE_START - 1 + 0.1)
+  // the signature track itself
+  const src = ac.createBufferSource(); src.buffer = buf
+  src.connect(master); src.start(T0 + SIGNATURE_START)
+}
+
 /* ───────── video recording ───────── */
 export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm'; audio: boolean } | null> {
   if (typeof MediaRecorder === 'undefined') return null
@@ -456,7 +492,13 @@ export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: n
     if (AC) {
       ac = new AC(); void ac.resume()
       const dest = ac.createMediaStreamDestination()
-      scheduleAudio(ac, dest, ac.currentTime + 0.2)
+      let sig: AudioBuffer | null = null
+      try {
+        const r = await fetch(SIGNATURE_SOUND)
+        if (r.ok) sig = await ac.decodeAudioData(await r.arrayBuffer())
+      } catch { sig = null }
+      if (sig) scheduleSignature(ac, dest, ac.currentTime + 0.2, sig)
+      else scheduleAudio(ac, dest, ac.currentTime + 0.2)
       audioTracks = dest.stream.getAudioTracks()
     }
   } catch { ac = null; audioTracks = [] }
