@@ -1,6 +1,6 @@
 /**
  * OddsBora Match Intelligence: deterministic renderer (template `match-intel-v1`).
- * Draws the 1920x1080 landscape poster and the 1080x1920 vertical video from a CreativeData record.
+ * Draws the 1920x1080 landscape poster and the 1920x1080 landscape video from a CreativeData record.
  * All text, crests and branding come from the record and the official assets; nothing is generated.
  */
 import { SITE, EMAIL, PACKAGE_NAME, type CreativeData, type RenderReport } from './data'
@@ -10,8 +10,8 @@ const NAVY = '#07182B', MID = '#0D2940', GREEN = '#16B957', WHITE = '#FFFFFF', S
 const FONT = "Inter, Roboto, 'Helvetica Neue', Arial, sans-serif"
 
 export const POSTER_SIZE: [number, number] = [1920, 1200]
-export const VIDEO_SIZE: [number, number] = [1080, 1920]
-export const VIDEO_SECONDS = 9.2
+export const VIDEO_SIZE: [number, number] = [1920, 1080]
+export const VIDEO_SECONDS = 20
 
 type Ctx = CanvasRenderingContext2D
 
@@ -210,115 +210,276 @@ export function renderPoster(canvas: HTMLCanvasElement, d: CreativeData, A: Asse
   c.fillStyle = STEEL; spaced(c, '1px'); c.font = `600 20px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 1166); spaced(c, '0px')
 }
 
-/* ───────── 1080 x 1920 vertical video (its own layout, not a rescaled poster) ───────── */
-/** t is the time in seconds. */
-export function renderVertical(canvas: HTMLCanvasElement, d: CreativeData, A: Assets, t: number, rep?: RenderReport) {
+/* ───────── 1920 x 1080 landscape video (20 s, with synthesised background sound) ───────── */
+const sprites = new Map<string, HTMLCanvasElement>()
+const imgIds = new WeakMap<HTMLImageElement, number>()
+let imgSeq = 0
+const imgId = (i: HTMLImageElement | null) => { if (!i) return 0; let n = imgIds.get(i); if (!n) { n = ++imgSeq; imgIds.set(i, n) } return n }
+function sprite(key: string, w: number, h: number, draw: (c: Ctx) => void) {
+  let s = sprites.get(key)
+  if (!s) { s = document.createElement('canvas'); s.width = w; s.height = h; draw(s.getContext('2d')!); sprites.set(key, s) }
+  return s
+}
+const bgCache = new WeakMap<Assets, HTMLCanvasElement>()
+function bgFor(A: Assets, W: number, H: number) {
+  let b = bgCache.get(A)
+  if (!b) { b = document.createElement('canvas'); b.width = W; b.height = H; stadium(b.getContext('2d')!, W, H, 0, A.stadium); bgCache.set(A, b) }
+  return b
+}
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k
+
+/** t is the time in seconds (0 to VIDEO_SECONDS). */
+export function renderVideoFrame(canvas: HTMLCanvasElement, d: CreativeData, A: Assets, t: number) {
   const [W, H] = VIDEO_SIZE
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H }
   const c = canvas.getContext('2d')!
   spaced(c, '0px'); c.shadowColor = 'transparent'; c.globalAlpha = 1
-  c.clearRect(0, 0, W, H)
   const cx = W / 2
 
-  // slow push-in on the whole frame
-  c.save()
-  const z = 1 + 0.025 * Math.min(1, t / VIDEO_SECONDS)
-  c.translate(cx, H / 2); c.scale(z, z); c.translate(-cx, -H / 2)
-  stadium(c, W, H, t * 1.4, A.stadium)
+  // background with a slow push-in
+  const z = 1 + 0.05 * Math.min(1, t / VIDEO_SECONDS)
+  c.save(); c.translate(cx, H / 2); c.scale(z, z); c.translate(-cx, -H / 2); c.drawImage(bgFor(A, W, H), 0, 0); c.restore()
 
-  const grp = (s: number, dur: number, dx: number, dy: number, fn: () => void, scale = 1) => {
-    const p = seg(t, s, dur); if (p <= 0) return
-    c.save(); c.globalAlpha = p
-    const k = scale + (1 - scale) * p
-    c.translate(cx, 0); c.scale(k, k); c.translate(-cx, 0)
-    c.translate((1 - p) * dx, (1 - p) * dy); fn(); c.restore()
+  const closeF = seg(t, 17.4, 0.8)
+  const dim = 1 - closeF
+  const block = (alpha: number, dx: number, dy: number, fn: () => void) => {
+    if (alpha <= 0.001) return
+    c.save(); c.globalAlpha = Math.min(1, alpha) * dim; c.translate(dx, dy); fn(); c.restore()
+  }
+  c.textBaseline = 'middle'
+
+  // 1. intro: logo, wordmark, descriptor, package
+  const introA = seg(t, 0.2, 1.0) * (1 - seg(t, 2.8, 0.6))
+  if (introA > 0.001) {
+    c.save(); c.globalAlpha = introA
+    const k = 0.7 + 0.3 * seg(t, 0.2, 1.2)
+    const bs = sprite(`badge240:${imgId(A.brand)}`, 320, 320, (g) => logoBadge(g, A.brand, 40, 40, 240))
+    c.translate(cx, 330); c.scale(k, k); c.drawImage(bs, -160, -160); c.restore()
+    c.save(); c.textAlign = 'center'
+    c.globalAlpha = seg(t, 0.6, 0.9) * (1 - seg(t, 2.8, 0.6)); c.fillStyle = WHITE
+    spaced(c, `${Math.round(44 - 30 * seg(t, 0.6, 1.6))}px`); c.font = `900 132px ${FONT}`; c.fillText('ODDSBORA', cx, 580)
+    c.globalAlpha = seg(t, 1.4, 0.9) * (1 - seg(t, 2.8, 0.6)); c.fillStyle = STEEL; spaced(c, '14px'); c.font = `600 30px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', cx + 7, 668)
+    c.globalAlpha = seg(t, 1.2, 1.0) * (1 - seg(t, 2.8, 0.6)); c.fillStyle = GREEN; c.fillRect(cx - 300 * seg(t, 1.2, 1.0), 722, 600 * seg(t, 1.2, 1.0), 5)
+    spaced(c, '0px'); c.restore()
+    c.save(); c.globalAlpha = seg(t, 1.9, 0.8) * (1 - seg(t, 2.8, 0.6)); chip(c, PACKAGE_NAME, cx, 790, 76, 32, 'center'); c.restore()
   }
 
-  // 1. brand and competition
-  grp(0.0, 0.9, 0, 0, () => logoBadge(c, A.brand, cx - 64, 96, 128), 0.8)
-  grp(0.5, 0.8, 0, 24, () => {
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = WHITE
-    spaced(c, '10px'); c.font = `800 56px ${FONT}`; c.fillText('ODDSBORA', cx + 5, 284)
-    c.fillStyle = STEEL; spaced(c, '7px'); c.font = `600 22px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', cx + 3, 334); spaced(c, '0px')
-    chip(c, PACKAGE_NAME, cx, 376, 60, 24, 'center')
-  })
-  grp(1.2, 0.8, 0, 24, () => {
-    c.textAlign = 'center'; c.textBaseline = 'middle'
-    if (d.country) { c.fillStyle = STEEL; spaced(c, '9px'); c.font = `700 24px ${FONT}`; c.fillText(d.country.toUpperCase(), cx, 500); spaced(c, '0px') }
-    c.fillStyle = WHITE; fit(c, d.league.toUpperCase(), 900, 56, 30, '800', rep, 'competition'); c.fillText(d.league.toUpperCase(), cx, 552)
+  // 2. header (from 3 s) and package
+  block(seg(t, 3.0, 0.7), 0, (1 - seg(t, 3.0, 0.7)) * -24, () => {
+    const hb = sprite(`badge104:${imgId(A.brand)}`, 184, 184, (g) => logoBadge(g, A.brand, 40, 40, 104))
+    c.drawImage(hb, 84 - 40, 56 - 40)
+    c.textAlign = 'left'; c.fillStyle = WHITE
+    spaced(c, '8px'); c.font = `800 46px ${FONT}`; c.fillText('ODDSBORA', 216, 92)
+    c.fillStyle = STEEL; spaced(c, '6px'); c.font = `600 19px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', 218, 138); spaced(c, '0px')
+    chip(c, PACKAGE_NAME, W - 84, 72, 70, 28, 'right')
   })
 
-  // 2. team reveal
-  const teamBlock = (img: HTMLImageElement | null, name: string, y: number, label: string) => {
-    crest(c, img, name, cx, y, 105)
-    c.fillStyle = WHITE; c.textAlign = 'center'; c.textBaseline = 'middle'
-    fit(c, name, 900, 60, 32, '800', rep, label); c.fillText(name, cx, y + 105 + 54)
+  // 3. competition: large first, then settles under the header
+  const m = seg(t, 5.0, 0.9)
+  block(seg(t, 3.3, 0.8), 0, 0, () => {
+    c.textAlign = 'center'
+    if (d.country) { c.fillStyle = STEEL; spaced(c, `${Math.round(lerp(16, 9, m))}px`); c.font = `700 ${Math.round(lerp(34, 22, m))}px ${FONT}`; c.fillText(d.country.toUpperCase(), cx, lerp(440, 232, m)); spaced(c, '0px') }
+    c.fillStyle = WHITE
+    const lg = d.league.toUpperCase(), size = Math.round(lerp(112, 50, m))
+    fit(c, lg, 1300, size, 28, '800', undefined, ''); c.fillText(lg, cx, lerp(540, 284, m))
+    const lw = c.measureText(lg).width / 2
+    c.fillStyle = 'rgba(143,163,183,.5)'; const gap = lerp(70, 50, m), ln = lerp(220, 110, m), ly = lerp(540, 283, m)
+    c.fillRect(cx - lw - gap - ln, ly, ln, 3); c.fillRect(cx + lw + gap, ly, ln, 3)
+  })
+
+  // 4. team reveal
+  const ty = 470, r = 140, off = 470
+  const team = (img: HTMLImageElement | null, name: string, x: number, s: number, dir: number) => {
+    const p = seg(t, s, 0.9)
+    block(p, (1 - p) * 320 * dir, 0, () => {
+      const cs = sprite(`crest:${imgId(img)}:${name}:${r}`, 2 * (r + 90), 2 * (r + 90), (g) => crest(g, img, name, r + 90, r + 90, r))
+      c.drawImage(cs, x - r - 90, ty - r - 90)
+      c.fillStyle = WHITE; c.textAlign = 'center'; fit(c, name, 640, 58, 30, '800', undefined, ''); c.fillText(name, x, ty + r + 58)
+    })
   }
-  grp(2.0, 0.9, -260, 0, () => teamBlock(A.home, d.homeName, 735, 'home team'))
-  grp(2.5, 0.9, 260, 0, () => teamBlock(A.away, d.awayName, 1160, 'away team'))
+  team(A.home, d.homeName, cx - off, 5.8, -1)
+  team(A.away, d.awayName, cx + off, 6.9, 1)
 
-  // 3. VS transition
-  grp(3.3, 0.6, 0, 0, () => {
-    const y = 1002
-    const pulse = ease((t - 3.5) / 0.9)
-    c.strokeStyle = `rgba(22,185,87,${0.55 * (1 - pulse)})`; c.lineWidth = 3
-    c.beginPath(); c.arc(cx, y, 48 + pulse * 46, 0, Math.PI * 2); c.stroke()
-    c.fillStyle = 'rgba(143,163,183,.35)'; c.fillRect(cx - 330, y - 1, 220, 2); c.fillRect(cx + 110, y - 1, 220, 2)
-    const vg = c.createLinearGradient(cx, y - 44, cx, y + 44); vg.addColorStop(0, '#2FD474'); vg.addColorStop(1, GREEN)
-    c.save(); c.shadowColor = 'rgba(22,185,87,.5)'; c.shadowBlur = 36; c.fillStyle = vg; c.beginPath(); c.arc(cx, y, 44, 0, Math.PI * 2); c.fill(); c.restore()
-    c.fillStyle = NAVY; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 34px ${FONT}`; c.fillText('VS', cx, y + 2)
-  }, 0.5)
+  // 5. VS impact
+  const vp = seg(t, 9.0, 0.45)
+  block(vp, 0, 0, () => {
+    const pulse = seg(t, 9.1, 1.2)
+    c.strokeStyle = `rgba(22,185,87,${0.6 * (1 - pulse)})`; c.lineWidth = 4; c.beginPath(); c.arc(cx, ty, 70 + pulse * 130, 0, Math.PI * 2); c.stroke()
+    const vs = sprite('vs', 240, 240, (g) => {
+      g.strokeStyle = 'rgba(22,185,87,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(120, 120, 78, 0, Math.PI * 2); g.stroke()
+      const vg = g.createLinearGradient(120, 62, 120, 178); vg.addColorStop(0, '#2FD474'); vg.addColorStop(1, GREEN)
+      g.save(); g.shadowColor = 'rgba(22,185,87,.5)'; g.shadowBlur = 40; g.fillStyle = vg; g.beginPath(); g.arc(120, 120, 58, 0, Math.PI * 2); g.fill(); g.restore()
+      g.fillStyle = NAVY; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 44px ${FONT}`; g.fillText('VS', 120, 122)
+    })
+    const k = 2.2 - 1.2 * vp
+    c.translate(cx, ty); c.scale(k, k); c.drawImage(vs, -120, -120)
+  })
+  const flash = (1 - seg(t, 9.0, 0.5)) * (t >= 9.0 ? 1 : 0)
+  if (flash > 0.01) { c.save(); c.globalAlpha = 0.22 * flash; c.fillStyle = WHITE; c.fillRect(0, 0, W, H); c.restore() }
 
-  // 4. kickoff information
-  grp(4.4, 0.8, 0, 28, () => {
-    c.textAlign = 'center'; c.textBaseline = 'middle'
-    c.fillStyle = 'rgba(13,41,64,.88)'; rr(c, 120, 1432, W - 240, 128, 28); c.fill()
-    c.strokeStyle = 'rgba(143,163,183,.45)'; c.lineWidth = 2; c.stroke()
-    c.fillStyle = STEEL; spaced(c, '3px'); c.font = `700 25px ${FONT}`; fit(c, d.dateLabel, W - 300, 25, 16, '700', rep, 'date'); c.fillText(d.dateLabel, cx, 1472); spaced(c, '0px')
-    c.fillStyle = WHITE; c.font = `800 52px ${FONT}`; c.fillText(`${d.timeLabel} EAT`, cx, 1526)
+  // 6. kickoff
+  const kp = seg(t, 11.0, 0.8)
+  block(kp, 0, (1 - kp) * 36, () => {
+    const info = `${d.dateLabel}   ·   ${d.timeLabel} EAT`
+    c.textAlign = 'center'; spaced(c, '3px'); c.font = `700 30px ${FONT}`
+    const iw = Math.min(1500, c.measureText(info).width + 110)
+    c.fillStyle = 'rgba(13,41,64,.88)'; rr(c, cx - iw / 2, 728, iw, 70, 35); c.fill()
+    c.strokeStyle = 'rgba(143,163,183,.5)'; c.lineWidth = 2; c.stroke()
+    c.fillStyle = WHITE; c.fillText(info, cx + 1, 764); spaced(c, '0px')
   })
 
-  // 5. selection reveal
-  const wipe = seg(t, 5.5, 0.9)
-  if (wipe > 0) {
-    c.save(); c.globalAlpha = Math.min(1, wipe * 2)
-    selectionPanel(c, d, 90, 1596, W - 180, 190, 26, 76, rep, wipe)
+  // 7. selection reveal
+  const wp = seg(t, 14.0, 1.0)
+  if (wp > 0.001) {
+    const pw = 1200, ph = 168, pad = 90
+    const ps = sprite(`panel:${d.selection}:${pw}`, pw + 2 * pad, ph + 2 * pad, (g) => selectionPanel(g, d, pad, pad, pw, ph, 25, 84))
+    c.save(); c.globalAlpha = Math.min(1, wp * 2) * dim
+    c.beginPath(); c.rect(cx - pw / 2 - pad, 822 - pad, (pw + 2 * pad) * wp, ph + 2 * pad); c.clip()
+    c.drawImage(ps, cx - pw / 2 - pad, 822 - pad); c.restore()
+  }
+
+  // footer
+  block(seg(t, 15.6, 0.8), 0, 0, () => {
+    c.textAlign = 'center'
+    c.fillStyle = WHITE; c.font = `800 28px ${FONT}`; c.fillText(`${SITE}   ·   ${EMAIL}`, cx, 1026)
+    c.fillStyle = STEEL; spaced(c, '1px'); c.font = `600 20px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 1058); spaced(c, '0px')
+  })
+
+  // 8. closing brand card on a darkened frame
+  if (closeF > 0.001) { c.save(); c.globalAlpha = 0.5 * closeF; c.fillStyle = '#02080F'; c.fillRect(0, 0, W, H); c.restore() }
+  const cl = seg(t, 17.8, 0.9)
+  if (cl > 0.001) {
+    c.save(); c.globalAlpha = cl; c.textAlign = 'center'
+    const k = 0.92 + 0.08 * cl
+    const bs = sprite(`badge240:${imgId(A.brand)}`, 320, 320, (g) => logoBadge(g, A.brand, 40, 40, 240))
+    c.translate(cx, 330); c.scale(k, k); c.drawImage(bs, -160, -160); c.setTransform(1, 0, 0, 1, 0, 0)
+    c.fillStyle = WHITE; spaced(c, '16px'); c.font = `900 104px ${FONT}`; c.fillText('ODDSBORA', cx + 8, 560)
+    c.fillStyle = STEEL; spaced(c, '12px'); c.font = `600 28px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', cx + 6, 636)
+    c.fillStyle = GREEN; spaced(c, '2px'); c.font = `800 64px ${FONT}`; c.fillText(SITE, cx, 750)
+    c.fillStyle = WHITE; c.font = `600 30px ${FONT}`; c.fillText(EMAIL, cx, 820)
+    c.fillStyle = STEEL; spaced(c, '2px'); c.font = `600 26px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 930); spaced(c, '0px')
     c.restore()
   }
+  const out = seg(t, VIDEO_SECONDS - 0.7, 0.7)
+  if (out > 0.001) { c.save(); c.globalAlpha = out; c.fillStyle = '#02080F'; c.fillRect(0, 0, W, H); c.restore() }
+}
 
-  // 6. closing brand and responsible-betting notice
-  grp(7.0, 0.8, 0, 20, () => {
-    c.textAlign = 'center'; c.textBaseline = 'middle'
-    c.fillStyle = WHITE; c.font = `800 34px ${FONT}`; c.fillText(`${SITE}`, cx, 1838)
-    c.fillStyle = STEEL; spaced(c, '1px'); c.font = `600 21px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 1882); spaced(c, '0px')
+/* ───────── background sound (synthesised in the browser: no samples, no licensing issues) ───────── */
+export function scheduleAudio(ac: BaseAudioContext, out: AudioNode, T0: number) {
+  const D = VIDEO_SECONDS
+  const master = ac.createGain()
+  master.gain.setValueAtTime(0, T0); master.gain.linearRampToValueAtTime(0.8, T0 + 1.2)
+  master.gain.setValueAtTime(0.8, T0 + D - 1.8); master.gain.linearRampToValueAtTime(0, T0 + D - 0.05)
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4
+  comp.connect(master); master.connect(out)
+  const bus = comp
+
+  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate)
+  const nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
+  const noise = (loop: boolean) => { const s = ac.createBufferSource(); s.buffer = nb; s.loop = loop; return s }
+
+  const bpm = 96, beat = 60 / bpm
+  // chords: Am, F, C, G, five seconds each
+  const chords = [[220, 261.63, 329.63], [174.61, 220, 261.63], [261.63, 329.63, 392], [196, 246.94, 293.66]]
+  const roots = [55, 43.65, 65.41, 49]
+  chords.forEach((ch, i) => {
+    const s = T0 + i * 5, e = s + 5.8
+    for (const f of ch) for (const det of [-7, 7]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.7
+      const g = ac.createGain(); g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.03, s + 1.2); g.gain.setValueAtTime(0.03, e - 1.2); g.gain.linearRampToValueAtTime(0, e)
+      o.connect(lp); lp.connect(g); g.connect(bus); o.start(s); o.stop(e)
+    }
+    const b = ac.createOscillator(); b.type = 'triangle'; b.frequency.value = roots[i] * 2
+    const bl = ac.createBiquadFilter(); bl.type = 'lowpass'; bl.frequency.value = 240
+    const bg = ac.createGain(); bg.gain.setValueAtTime(0, s); bg.gain.linearRampToValueAtTime(0.2, s + 0.6); bg.gain.setValueAtTime(0.2, e - 1); bg.gain.linearRampToValueAtTime(0, e)
+    b.connect(bl); bl.connect(bg); bg.connect(bus); b.start(s); b.stop(e)
   })
-  c.restore()
+
+  // beat: kick on every beat, hats on the off-beat, from the competition reveal to the closing
+  for (let tt = 3.0; tt < 17.4; tt += beat) {
+    const at = T0 + tt
+    const k = ac.createOscillator(); k.type = 'sine'; k.frequency.setValueAtTime(150, at); k.frequency.exponentialRampToValueAtTime(45, at + 0.12)
+    const kg = ac.createGain(); kg.gain.setValueAtTime(0.55, at); kg.gain.exponentialRampToValueAtTime(0.001, at + 0.32)
+    k.connect(kg); kg.connect(bus); k.start(at); k.stop(at + 0.35)
+    if (tt >= 5.0) {
+      const h = noise(false); const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000
+      const hg = ac.createGain(); const ha = at + beat / 2; hg.gain.setValueAtTime(0.06, ha); hg.gain.exponentialRampToValueAtTime(0.001, ha + 0.06)
+      h.connect(hp); hp.connect(hg); hg.connect(bus); h.start(ha, 0, 0.1)
+    }
+  }
+
+  // stadium crowd bed, swelling at the selection reveal
+  const cr = noise(true); const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.4
+  const cg = ac.createGain(); cg.gain.setValueAtTime(0.04, T0); cg.gain.setValueAtTime(0.04, T0 + 13.6); cg.gain.linearRampToValueAtTime(0.12, T0 + 14.4); cg.gain.linearRampToValueAtTime(0.05, T0 + 17)
+  cr.connect(bp); bp.connect(cg); cg.connect(bus); cr.start(T0)
+
+  // whooshes on scene changes and risers into the big moments
+  const whoosh = (tt: number, len = 0.8, peak = 0.22) => {
+    const a = T0 + tt, w = noise(false), f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2
+    f.frequency.setValueAtTime(400, a); f.frequency.exponentialRampToValueAtTime(4200, a + len)
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(peak, a + len * 0.5); g.gain.linearRampToValueAtTime(0, a + len)
+    w.connect(f); f.connect(g); g.connect(bus); w.start(a, 0, len + 0.1)
+  }
+  for (const tt of [3.0, 5.0, 5.8, 6.9, 11.0, 14.0, 17.6]) whoosh(tt)
+  const riser = (from: number, to: number, peak: number) => {
+    const a = T0 + from, w = noise(true), f = ac.createBiquadFilter(); f.type = 'highpass'
+    f.frequency.setValueAtTime(800, a); f.frequency.exponentialRampToValueAtTime(7000, T0 + to)
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(peak, T0 + to); g.gain.setValueAtTime(0, T0 + to + 0.02)
+    w.connect(f); f.connect(g); g.connect(bus); w.start(a); w.stop(T0 + to + 0.05)
+  }
+  riser(1.6, 3.0, 0.12); riser(7.8, 9.0, 0.16); riser(12.8, 14.0, 0.16)
+  // impacts on VS and on the selection
+  for (const tt of [9.0, 14.0]) {
+    const a = T0 + tt
+    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(75, a); o.frequency.exponentialRampToValueAtTime(28, a + 0.7)
+    const g = ac.createGain(); g.gain.setValueAtTime(0.9, a); g.gain.exponentialRampToValueAtTime(0.001, a + 1.3)
+    o.connect(g); g.connect(bus); o.start(a); o.stop(a + 1.4)
+    const n = noise(false), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500
+    const ng = ac.createGain(); ng.gain.setValueAtTime(0.5, a); ng.gain.exponentialRampToValueAtTime(0.001, a + 0.6)
+    n.connect(lp); lp.connect(ng); ng.connect(bus); n.start(a, 0, 0.7)
+  }
 }
 
 /* ───────── video recording ───────── */
-export async function recordVertical(d: CreativeData, A: Assets, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm' } | null> {
+export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm'; audio: boolean } | null> {
   if (typeof MediaRecorder === 'undefined') return null
-  const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']
+  const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
   const mime = types.find((m) => MediaRecorder.isTypeSupported(m))
   if (!mime) return null
+
+  // audio graph (created straight from the click so the browser allows sound)
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  let ac: AudioContext | null = null
+  let audioTracks: MediaStreamTrack[] = []
+  try {
+    if (AC) {
+      ac = new AC(); void ac.resume()
+      const dest = ac.createMediaStreamDestination()
+      scheduleAudio(ac, dest, ac.currentTime + 0.2)
+      audioTracks = dest.stream.getAudioTracks()
+    }
+  } catch { ac = null; audioTracks = [] }
+
   const cv = document.createElement('canvas')
-  renderVertical(cv, d, A, 0)
-  const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime, videoBitsPerSecond: 9_000_000 })
+  renderVideoFrame(cv, d, A, 0)
+  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...audioTracks])
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 })
   const chunks: Blob[] = []
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
   const stopped = new Promise<void>((res) => { rec.onstop = () => res() })
-  rec.start()
-  const t0 = performance.now()
+  rec.start(500)
+  const t0 = performance.now() + 200
   await new Promise<void>((res) => {
     const tick = () => {
-      const el = (performance.now() - t0) / 1000
-      renderVertical(cv, d, A, Math.min(el, VIDEO_SECONDS))
+      const el = Math.max(0, (performance.now() - t0) / 1000)
+      renderVideoFrame(cv, d, A, Math.min(el, VIDEO_SECONDS))
       onProgress?.(Math.min(1, el / VIDEO_SECONDS))
       if (el < VIDEO_SECONDS) requestAnimationFrame(tick); else res()
     }
     tick()
   })
   rec.stop(); await stopped
-  const mp4 = mime.startsWith('video/mp4')
-  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mp4 ? 'mp4' : 'webm' }
+  void ac?.close()
+  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', audio: audioTracks.length > 0 }
 }
