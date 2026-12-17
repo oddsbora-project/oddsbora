@@ -3,13 +3,13 @@
  * Draws the 1920x1080 landscape poster and the 1080x1920 vertical video from a CreativeData record.
  * All text, crests and branding come from the record and the official assets; nothing is generated.
  */
-import { SITE, EMAIL, type CreativeData, type RenderReport } from './data'
+import { SITE, EMAIL, PACKAGE_NAME, type CreativeData, type RenderReport } from './data'
 import type { Assets } from './assets'
 
 const NAVY = '#07182B', MID = '#0D2940', GREEN = '#16B957', WHITE = '#FFFFFF', STEEL = '#8FA3B7'
 const FONT = "Inter, Roboto, 'Helvetica Neue', Arial, sans-serif"
 
-export const POSTER_SIZE: [number, number] = [1920, 1080]
+export const POSTER_SIZE: [number, number] = [1920, 1200]
 export const VIDEO_SIZE: [number, number] = [1080, 1920]
 export const VIDEO_SECONDS = 9.2
 
@@ -39,7 +39,44 @@ const seg = (t: number, s: number, d: number) => ease((t - s) / d)
 function rng(seed: number) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296 }
 
 /* ───────── cinematic night-stadium background (shared by poster and video) ───────── */
-function stadium(c: Ctx, W: number, H: number, ph = 0) {
+/** Diagonal repeating ODDSBORA wordmark pattern across the whole frame. */
+function watermarkPattern(c: Ctx, W: number, H: number) {
+  const fs = Math.round(Math.min(W, H) * 0.044)
+  c.save(); c.translate(W / 2, H / 2); c.rotate(-0.52)
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.05)'
+  spaced(c, `${Math.round(fs * 0.18)}px`); c.font = `900 ${fs}px ${FONT}`
+  const tw = c.measureText('ODDSBORA').width, gx = tw + fs * 1.6, gy = fs * 2.7
+  const R = Math.hypot(W, H) / 2 + gx
+  let row = 0
+  for (let y = -R; y <= R; y += gy, row++) {
+    const off = (row % 2) * (gx / 2)
+    for (let x = -R - gx + off; x <= R; x += gx) c.fillText('ODDSBORA', x, y)
+  }
+  c.restore(); spaced(c, '0px')
+}
+
+function cover(c: Ctx, img: HTMLImageElement, W: number, H: number) {
+  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight)
+  const w = img.naturalWidth * k, h = img.naturalHeight * k
+  c.drawImage(img, (W - w) / 2, (H - h) / 2, w, h)
+}
+
+function stadium(c: Ctx, W: number, H: number, ph = 0, photo: HTMLImageElement | null = null) {
+  if (photo) {
+    // real stadium photograph, darkened so it stays behind the match information
+    cover(c, photo, W, H)
+    const sc = c.createLinearGradient(0, 0, 0, H)
+    sc.addColorStop(0, 'rgba(7,24,43,.80)'); sc.addColorStop(0.45, 'rgba(7,24,43,.58)'); sc.addColorStop(1, 'rgba(7,24,43,.90)')
+    c.fillStyle = sc; c.fillRect(0, 0, W, H)
+    const gl = c.createRadialGradient(W / 2, H * 0.15, 0, W / 2, H * 0.15, Math.max(W, H) * 0.6)
+    gl.addColorStop(0, 'rgba(160,210,255,.12)'); gl.addColorStop(1, 'rgba(160,210,255,0)')
+    c.fillStyle = gl; c.fillRect(0, 0, W, H)
+    watermarkPattern(c, W, H)
+    const vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75)
+    vg.addColorStop(0, 'rgba(2,8,18,0)'); vg.addColorStop(1, 'rgba(2,8,18,.6)')
+    c.fillStyle = vg; c.fillRect(0, 0, W, H)
+    return
+  }
   const sky = c.createLinearGradient(0, 0, 0, H)
   sky.addColorStop(0, '#030a14'); sky.addColorStop(0.42, NAVY); sky.addColorStop(0.68, MID); sky.addColorStop(1, '#050f1b')
   c.fillStyle = sky; c.fillRect(0, 0, W, H)
@@ -92,11 +129,7 @@ function stadium(c: Ctx, W: number, H: number, ph = 0) {
   haze.addColorStop(0, 'rgba(22,185,87,0)'); haze.addColorStop(0.5, 'rgba(22,185,87,.10)'); haze.addColorStop(1, 'rgba(22,185,87,0)')
   c.fillStyle = haze; c.fillRect(0, horizon - 40, W, 130)
 
-  // large diagonal wordmark watermark (about 4% opacity)
-  c.save(); c.translate(W / 2, H * 0.5); c.rotate(-0.30)
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.045)'
-  spaced(c, `${Math.round(Math.min(W, H) * 0.02)}px`); c.font = `900 ${Math.round(Math.min(W, H) * (W > H ? 0.26 : 0.25))}px ${FONT}`
-  c.fillText('ODDSBORA', 0, 0); c.restore(); spaced(c, '0px')
+  watermarkPattern(c, W, H)
 
   // vignette keeps the edges quiet
   const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, R * 0.75)
@@ -121,7 +154,7 @@ function logoBadge(c: Ctx, img: HTMLImageElement | null, x: number, y: number, s
   if (img) contain(c, img, x + s / 2, y + s / 2, s * 0.86)
 }
 function chip(c: Ctx, text: string, x: number, y: number, h: number, size: number, align: 'left' | 'right' | 'center') {
-  spaced(c, `${size * 0.1}px`); c.font = `800 ${size}px ${FONT}`
+  spaced(c, `${size * 0.04}px`); c.font = `800 ${size}px ${FONT}`
   const w = c.measureText(text).width + h * 1.1
   const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x
   const g = c.createLinearGradient(x0, y, x0 + w, y); g.addColorStop(0, GREEN); g.addColorStop(1, '#2FD474')
@@ -149,7 +182,7 @@ export function renderPoster(canvas: HTMLCanvasElement, d: CreativeData, A: Asse
   canvas.width = W; canvas.height = H
   const c = canvas.getContext('2d')!
   spaced(c, '0px'); c.shadowColor = 'transparent'
-  stadium(c, W, H)
+  stadium(c, W, H, 0, A.stadium)
   const cx = W / 2
 
   // header
@@ -157,17 +190,17 @@ export function renderPoster(canvas: HTMLCanvasElement, d: CreativeData, A: Asse
   c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = WHITE
   spaced(c, '8px'); c.font = `800 46px ${FONT}`; c.fillText('ODDSBORA', 216, 92)
   c.fillStyle = STEEL; spaced(c, '6px'); c.font = `600 19px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', 218, 138); spaced(c, '0px')
-  chip(c, 'RADA · FREE', W - 84, 72, 70, 30, 'right')
+  chip(c, PACKAGE_NAME, W - 84, 72, 70, 28, 'right')
 
   // competition
   c.textAlign = 'center'; c.textBaseline = 'middle'
-  if (d.country) { c.fillStyle = STEEL; spaced(c, '9px'); c.font = `700 22px ${FONT}`; c.fillText(d.country.toUpperCase(), cx, 218); spaced(c, '0px') }
-  c.fillStyle = WHITE; fit(c, d.league.toUpperCase(), 1000, 50, 28, '800', rep, 'competition'); c.fillText(d.league.toUpperCase(), cx, 268)
+  if (d.country) { c.fillStyle = STEEL; spaced(c, '9px'); c.font = `700 22px ${FONT}`; c.fillText(d.country.toUpperCase(), cx, 232); spaced(c, '0px') }
+  c.fillStyle = WHITE; fit(c, d.league.toUpperCase(), 1000, 50, 28, '800', rep, 'competition'); c.fillText(d.league.toUpperCase(), cx, 284)
   const lw = c.measureText(d.league.toUpperCase()).width / 2
-  c.fillStyle = 'rgba(143,163,183,.45)'; c.fillRect(cx - lw - 160, 267, 110, 2); c.fillRect(cx + lw + 50, 267, 110, 2)
+  c.fillStyle = 'rgba(143,163,183,.45)'; c.fillRect(cx - lw - 160, 283, 110, 2); c.fillRect(cx + lw + 50, 283, 110, 2)
 
   // match
-  const ty = 470, r = 142, off = 470
+  const ty = 520, r = 150, off = 470
   crest(c, A.home, d.homeName, cx - off, ty, r)
   crest(c, A.away, d.awayName, cx + off, ty, r)
   c.fillStyle = WHITE; c.textAlign = 'center'; c.textBaseline = 'middle'
@@ -183,17 +216,17 @@ export function renderPoster(canvas: HTMLCanvasElement, d: CreativeData, A: Asse
   const info = `${d.dateLabel}   ·   ${d.timeLabel} EAT`
   spaced(c, '3px'); c.font = `700 30px ${FONT}`
   const iw = Math.min(1500, c.measureText(info).width + 110)
-  c.fillStyle = 'rgba(13,41,64,.85)'; rr(c, cx - iw / 2, 706, iw, 68, 34); c.fill()
+  c.fillStyle = 'rgba(13,41,64,.85)'; rr(c, cx - iw / 2, 790, iw, 70, 35); c.fill()
   c.strokeStyle = 'rgba(143,163,183,.45)'; c.lineWidth = 2; c.stroke()
-  c.fillStyle = WHITE; c.fillText(info, cx + 1, 741); spaced(c, '0px')
+  c.fillStyle = WHITE; c.fillText(info, cx + 1, 826); spaced(c, '0px')
 
   // prediction
-  selectionPanel(c, d, 360, 800, 1200, 172, 24, 80, rep)
+  selectionPanel(c, d, 360, 896, 1200, 184, 25, 84, rep)
 
   // footer
   c.textAlign = 'center'; c.textBaseline = 'middle'
-  c.fillStyle = WHITE; c.font = `800 28px ${FONT}`; c.fillText(`${SITE}   ·   ${EMAIL}`, cx, 1010)
-  c.fillStyle = STEEL; spaced(c, '1px'); c.font = `600 20px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 1048); spaced(c, '0px')
+  c.fillStyle = WHITE; c.font = `800 28px ${FONT}`; c.fillText(`${SITE}   ·   ${EMAIL}`, cx, 1128)
+  c.fillStyle = STEEL; spaced(c, '1px'); c.font = `600 20px ${FONT}`; c.fillText('18+   ·   Betting involves risk   ·   Play responsibly', cx, 1166); spaced(c, '0px')
 }
 
 /* ───────── 1080 x 1920 vertical video (its own layout, not a rescaled poster) ───────── */
@@ -210,7 +243,7 @@ export function renderVertical(canvas: HTMLCanvasElement, d: CreativeData, A: As
   c.save()
   const z = 1 + 0.025 * Math.min(1, t / VIDEO_SECONDS)
   c.translate(cx, H / 2); c.scale(z, z); c.translate(-cx, -H / 2)
-  stadium(c, W, H, t * 1.4)
+  stadium(c, W, H, t * 1.4, A.stadium)
 
   const grp = (s: number, dur: number, dx: number, dy: number, fn: () => void, scale = 1) => {
     const p = seg(t, s, dur); if (p <= 0) return
@@ -226,7 +259,7 @@ export function renderVertical(canvas: HTMLCanvasElement, d: CreativeData, A: As
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = WHITE
     spaced(c, '10px'); c.font = `800 56px ${FONT}`; c.fillText('ODDSBORA', cx + 5, 284)
     c.fillStyle = STEEL; spaced(c, '7px'); c.font = `600 22px ${FONT}`; c.fillText('AI SPORTS INTELLIGENCE', cx + 3, 334); spaced(c, '0px')
-    chip(c, 'RADA · FREE', cx, 376, 60, 26, 'center')
+    chip(c, PACKAGE_NAME, cx, 376, 60, 24, 'center')
   })
   grp(1.2, 0.8, 0, 24, () => {
     c.textAlign = 'center'; c.textBaseline = 'middle'
