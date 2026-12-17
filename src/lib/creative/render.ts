@@ -3,6 +3,7 @@
  * Draws the 1920x1080 landscape poster and the 1920x1080 landscape video from a CreativeData record.
  * All text, crests and branding come from the record and the official assets; nothing is generated.
  */
+import { fixMp4Duration } from './mp4fix'
 import { SITE, EMAIL, PACKAGE_NAME, type CreativeData, type RenderReport } from './data'
 import type { Assets } from './assets'
 
@@ -523,5 +524,6 @@ export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: n
   })
   rec.stop(); await stopped
   void ac?.close()
-  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', audio: audioTracks.length > 0 }
+  const raw = new Blob(chunks, { type: mime.split(';')[0] })
+  return { blob: await fixMp4Duration(raw), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', audio: audioTracks.length > 0 }
 }
