@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, Eye, Heart, MessageCircle, Play, Share2, Link2, Flag, Send, Trash2, Pencil, Newspaper } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -55,12 +55,26 @@ export function NewsCard({ a, cat }: { a: Article; cat?: Category }) {
   )
 }
 
+/** Turns [anchor](/internal-path) into a router link. Only paths on this site (start with a single /) are linked. */
+export function renderInline(text: string) {
+  const out: ReactNode[] = []
+  const re = /\[([^\]]{1,120})\]\((\/(?!\/)[^)\s]*)\)/g
+  let last = 0, m: RegExpExecArray | null, i = 0
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index))
+    out.push(<Link key={i++} to={m[2]} className="font-semibold text-emerald-700 underline decoration-emerald-300 underline-offset-2 hover:text-emerald-800">{m[1]}</Link>)
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return out
+}
+
 export function ArticleBody({ content }: { content: string }) {
   return (
     <div className="mx-auto max-w-[68ch]">
       {parseContent(content).map((b, i) => b.type === 'h'
         ? <h2 key={i} className="mb-3 mt-9 font-display text-xl font-extrabold text-navy-950">{b.text}</h2>
-        : <p key={i} className={`mb-5 text-[17px] leading-[1.75] text-slate-700 ${i === 0 ? 'first-letter:float-left first-letter:mr-2 first-letter:font-display first-letter:text-5xl first-letter:font-extrabold first-letter:leading-[0.9] first-letter:text-signal-green' : ''}`}>{b.text}</p>)}
+        : <p key={i} className={`mb-5 text-[17px] leading-[1.75] text-slate-700 ${i === 0 ? 'first-letter:float-left first-letter:mr-2 first-letter:font-display first-letter:text-5xl first-letter:font-extrabold first-letter:leading-[0.9] first-letter:text-signal-green' : ''}`}>{renderInline(b.text)}</p>)}
     </div>
   )
 }
