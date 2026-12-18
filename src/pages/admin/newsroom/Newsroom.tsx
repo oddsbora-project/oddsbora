@@ -10,10 +10,11 @@ import Queue from './Queue'
 import MediaLibrary from './MediaLibrary'
 import Moderation from './Moderation'
 import NewsSettings from './NewsSettings'
+import Providers from './Providers'
 import NewsAnalytics from './NewsAnalytics'
 
 const TABS = [
-  { to: '/admin/newsroom', label: 'Dashboard', end: true }, { to: '/admin/newsroom/create', label: 'Create' }, { to: '/admin/newsroom/articles', label: 'Articles' }, { to: '/admin/newsroom/queue', label: 'AI queue' },
+  { to: '/admin/newsroom', label: 'Dashboard', end: true }, { to: '/admin/newsroom/create', label: 'Create' }, { to: '/admin/newsroom/articles', label: 'Articles' }, { to: '/admin/newsroom/queue', label: 'AI queue' }, { to: '/admin/newsroom/providers', label: 'Providers' },
   { to: '/admin/newsroom/media', label: 'Media' }, { to: '/admin/newsroom/comments', label: 'Comments' }, { to: '/admin/newsroom/analytics', label: 'Analytics' }, { to: '/admin/newsroom/settings', label: 'Settings' },
 ]
 
@@ -25,7 +26,7 @@ interface Overview {
 
 function Dashboard() {
   const [o, setO] = useState<Overview | null>(null)
-  const [health, setHealth] = useState<{ gemini_key_present?: boolean; calls_24h?: number; error?: string } | null>(null)
+  const [health, setHealth] = useState<{ llm_ready?: number; search_ready?: number; football_ready?: number; error?: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     supabase.rpc('admin_news_overview').then(({ data, error }) => { if (error) setErr(error.message); else setO(data as Overview) })
@@ -41,7 +42,7 @@ function Dashboard() {
         <Stat label="Drafts / approved" value={o.draft} /><Stat label="Failed jobs" value={o.failed_jobs} tone={o.failed_jobs ? 'text-red-600' : ''} />
         <Stat label="Total views" value={o.views.toLocaleString()} /><Stat label="Flagged comments" value={o.flagged_comments} tone={o.flagged_comments ? 'text-red-600' : ''} />
       </div>
-      {health && (health.error ? <Notice kind="warn">{health.error}</Notice> : <Notice kind={health.gemini_key_present ? 'ok' : 'error'}>{health.gemini_key_present ? `AI engine ready. ${health.calls_24h ?? 0} calls in the last 24 h.` : 'AI engine has no API key configured.'}</Notice>)}
+      {health && (health.error ? <Notice kind="warn">{health.error}</Notice> : <Notice kind={health.llm_ready && health.search_ready ? 'ok' : 'warn'}>{`Ready providers: ${health.llm_ready ?? 0} writing, ${health.search_ready ?? 0} research, ${health.football_ready ?? 0} football data.`}{!(health.llm_ready && health.search_ready) ? ' New stories will wait until a provider is available. See Providers.' : ''}</Notice>)}
       <div className="grid gap-4 md:grid-cols-2">
         <section className={card}><h3 className="mb-2 text-sm font-bold text-slate-800">Most read</h3>{o.most_read.length ? o.most_read.map((r) => <p key={r.id} className="flex justify-between gap-3 border-t border-slate-100 py-1.5 text-sm"><span className="truncate">{r.headline}</span><span className="text-slate-400">{r.view_count}</span></p>) : <p className="text-xs text-slate-400">Nothing published yet.</p>}</section>
         <section className={card}><h3 className="mb-2 text-sm font-bold text-slate-800">Most engaged</h3>{o.most_engaged.length ? o.most_engaged.map((r) => <p key={r.id} className="flex justify-between gap-3 border-t border-slate-100 py-1.5 text-sm"><span className="truncate">{r.headline}</span><span className="text-slate-400">{r.like_count} likes · {r.comment_count} comments</span></p>) : <p className="text-xs text-slate-400">No engagement yet.</p>}</section>
@@ -64,6 +65,7 @@ export default function Newsroom() {
         <Route path="articles" element={<Articles />} />
         <Route path="articles/:id" element={<ArticleEditor />} />
         <Route path="queue" element={<Queue />} />
+        <Route path="providers" element={<Providers />} />
         <Route path="media" element={<MediaLibrary />} />
         <Route path="comments" element={<Moderation />} />
         <Route path="analytics" element={<NewsAnalytics />} />
