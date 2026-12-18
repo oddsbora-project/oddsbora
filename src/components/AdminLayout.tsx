@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
-import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut, Search, Wallet, Image, Newspaper } from 'lucide-react'
+import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut, Search, Wallet, Image, Newspaper, Trophy } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
   { to: '/admin/desk', label: 'Analysis Desk', icon: Radar },
   { to: '/admin/posters', label: 'Poster Studio', icon: Image },
+  { to: '/admin/win-posters', label: 'Win Posters', icon: Trophy },
   { to: '/admin/newsroom', label: 'Newsroom', icon: Newspaper },
   { to: '/admin/results', label: 'Results', icon: Flag },
   { to: '/admin/matches', label: 'Matches', icon: CalendarClock },
