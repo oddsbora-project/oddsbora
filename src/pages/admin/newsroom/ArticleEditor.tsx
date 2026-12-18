@@ -7,7 +7,8 @@ import { ArticleBody } from '@/components/news/NewsParts'
 import { Field, Notice, btnDanger, btnGhost, btnPrimary, card, eatToIso, inp } from './ui'
 import ImageStudio from './ImageStudio'
 
-interface Admin { input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
+interface Claim { claim: string; refs?: string[]; independent?: number }
+interface Admin { model: string | null; input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; confidence?: string; independent_sources?: number; degraded?: boolean; confirmed?: Claim[]; unconfirmed?: Claim[]; conflicts?: { topic: string; versions: { claim: string }[] }[]; outstanding?: string[]; providers?: { discovery?: string[]; football?: string[]; failed?: { id: string; error: string }[] }; sources?: { ref: string; publisher: string; source_url: string; published_at: string | null; provider: string; group: string }[]; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
 interface Rev { id: string; headline_snapshot: string; content_snapshot: string; subtitle_snapshot: string | null; excerpt_snapshot: string | null; revision_reason: string | null; created_at: string }
 interface Draft { headline: string; subtitle: string; excerpt: string; content: string; category_id: string; competition: string; author_name: string; tags: string; featured_image_url: string; featured_image_alt: string; seo_title: string; seo_description: string; is_featured: boolean; is_trending: boolean }
 
@@ -34,7 +35,7 @@ export default function ArticleEditor() {
   const load = useCallback(async () => {
     const [x, y, s, r] = await Promise.all([
       supabase.from('news_articles').select(ARTICLE_COLS).eq('id', id).maybeSingle(),
-      supabase.from('news_article_admin').select('input, research, validation, ai_generated, needs_review_reason, rejected_note').eq('article_id', id).maybeSingle(),
+      supabase.from('news_article_admin').select('model, input, research, validation, ai_generated, needs_review_reason, rejected_note').eq('article_id', id).maybeSingle(),
       supabase.from('news_sources').select('id, publisher, source_title, source_url, published_at').eq('article_id', id).order('created_at'),
       supabase.from('news_article_revisions').select('id, headline_snapshot, content_snapshot, subtitle_snapshot, excerpt_snapshot, revision_reason, created_at').eq('article_id', id).order('created_at', { ascending: false }),
     ])
@@ -134,6 +135,20 @@ export default function ArticleEditor() {
         {src.map((s) => <div key={s.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-xs"><a className="truncate text-emerald-700 hover:underline" href={s.source_url} target="_blank" rel="noopener noreferrer">{s.publisher || s.source_url}</a><button className="text-red-600" onClick={() => removeSource(s.id)}>Remove</button></div>)}
         <div className="flex gap-2"><input className={inp} placeholder="https://… (a page you have checked)" value={newSrc} onChange={(e) => setNewSrc(e.target.value)} /><button className={btnGhost} disabled={!/^https?:\/\//i.test(newSrc.trim()) || busy} onClick={addSource}>Add</button></div>
       </section>
+
+      {adm?.research && (adm.research.confirmed || adm.research.unconfirmed || adm.research.conflicts) && (
+        <details className={card}><summary className="cursor-pointer text-sm font-bold text-slate-800">Evidence and verification ({adm.research.confidence ?? 'unknown'} confidence)</summary>
+          <div className="mt-3 space-y-3 text-xs text-slate-600">
+            <p>Written by <b>{adm.model ?? 'unknown'}</b>. {adm.research.independent_sources ?? 0} independent source group{(adm.research.independent_sources ?? 0) === 1 ? '' : 's'}. Copies of one report count once.{adm.research.providers?.discovery?.length ? ` Research by ${adm.research.providers.discovery.join(', ')}.` : ''}{adm.research.providers?.football?.length ? ` Football data by ${adm.research.providers.football.join(', ')}.` : ''}</p>
+            {(adm.research.providers?.failed ?? []).length > 0 && <Notice kind="warn">Some providers failed and were skipped: {adm.research.providers!.failed!.map((f) => `${f.id} (${f.error})`).join('; ')}</Notice>}
+            {adm.research.degraded && <Notice kind="warn">Automated source comparison did not run. Treat every fact as unconfirmed.</Notice>}
+            {(adm.research.conflicts ?? []).length > 0 && <div><p className="font-bold text-red-700">Sources disagree</p>{adm.research.conflicts!.map((c, i) => <p key={i}>{c.topic}: {c.versions.map((v) => v.claim).join(' / ')}</p>)}</div>}
+            <div><p className="font-bold text-emerald-700">Confirmed ({(adm.research.confirmed ?? []).length})</p>{(adm.research.confirmed ?? []).map((c, i) => <p key={i}>- {c.claim} <span className="text-slate-400">[{(c.refs ?? []).join(', ')}]</span></p>)}</div>
+            <div><p className="font-bold text-amber-700">Reported, not confirmed ({(adm.research.unconfirmed ?? []).length})</p>{(adm.research.unconfirmed ?? []).map((c, i) => <p key={i}>- {c.claim} <span className="text-slate-400">[{(c.refs ?? []).join(', ')}]</span></p>)}</div>
+            {(adm.research.outstanding ?? []).length > 0 && <div><p className="font-bold text-slate-700">Still to verify</p>{adm.research.outstanding!.map((o, i) => <p key={i}>- {o}</p>)}</div>}
+            <div><p className="font-bold text-slate-700">Sources used</p>{(adm.research.sources ?? []).map((x) => <p key={x.ref}><span className="text-slate-400">[{x.ref}]</span> <a className="text-emerald-700 hover:underline" href={x.source_url} target="_blank" rel="noopener noreferrer">{x.publisher}</a> <span className="text-slate-400">{x.published_at ? x.published_at.slice(0, 10) : 'date unknown'} · via {x.provider}</span></p>)}</div>
+          </div></details>
+      )}
 
       {adm?.research?.notes && (
         <details className={card}><summary className="cursor-pointer text-sm font-bold text-slate-800">AI research notes</summary>
