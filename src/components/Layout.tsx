@@ -9,10 +9,12 @@ import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { usePresenceBeacon } from '@/lib/live'
 import { SocialRow } from '@/components/SocialLinks'
+import { useSeo } from '@/lib/useSeo'
 
 // One shell for the whole site. Signed-out visitors and signed-in members see the same
 // header, tabs and pages; only the account links and the menu change.
 export default function Layout() {
+  useSeo()
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, signOut } = useAuth()
   const { isAdmin } = useRole()
@@ -60,6 +62,7 @@ export default function Layout() {
       <footer className="hidden md:block border-t border-black/10 text-xs text-navy-950/50 text-center py-6 px-4">
         <SocialRow size={36} label="Follow OddsBora" className="mb-4 justify-center" />
         OddsBora is a sports analytics platform, not a bookmaker. It does not guarantee outcomes or profits.
+        <span className="mb-2 block"><Link to="/about" className="hover:text-navy-950 transition">About</Link> · <Link to="/methodology" className="hover:text-navy-950 transition">Methodology</Link> · <Link to="/editorial-policy" className="hover:text-navy-950 transition">Editorial policy</Link></span>
         18+ only. <Link to="/responsible-use" className="underline hover:text-navy-950 transition">Responsible use</Link>
       </footer>
 
