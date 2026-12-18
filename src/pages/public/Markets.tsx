@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
+import WinningStreak from '@/components/WinningStreak'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -513,6 +514,8 @@ export default function Markets() {
         <p className="text-white/60 text-sm mt-1">Researched analysis with the model's probability set against the market's. Every analysis is reviewed before it goes live.</p>
         </div>
       </div>
+
+      <div className="mb-5"><WinningStreak compact /></div>
 
       {/* Overview */}
       <Link to="/performance" className="block mb-5 group">
