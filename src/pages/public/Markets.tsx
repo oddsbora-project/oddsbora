@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
+import { FollowCard } from '@/components/SocialLinks'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -654,7 +655,9 @@ export default function Markets() {
         </div>
       )}
 
-      <div className="mt-8 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
+      <FollowCard className="mt-8" title="Get the free picks first" sub="Follow OddsBora for daily free analysis and verified results." />
+
+      <div className="mt-4 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
         <h3 className="font-display font-bold text-navy-950 text-sm mb-1">How these are made</h3>
         <p className="text-slate-600 text-xs leading-relaxed">
           Each analysis starts with verified match data (form, standings, goals, head-to-head) and recent team news. The model turns it into probabilities, and we remove the bookmaker's margin from the odds to get the market's own probability. The edge is the gap, in percentage points. Every analysis is reviewed before publication, and published picks are not edited once they go live. <strong className="text-navy-950">Nothing here is guaranteed.</strong>
