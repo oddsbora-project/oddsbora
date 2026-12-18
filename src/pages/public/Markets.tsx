@@ -3,12 +3,11 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useLiveTick } from '@/lib/live'
 import {
-  TrendingUp, Target, ShieldCheck, Calendar as CalendarIcon, AlertCircle, Clock,
-  ChevronDown, Sparkles, Flame, ArrowRight, Lock,
+  Calendar as CalendarIcon, AlertCircle, Clock,
+  ChevronDown, Sparkles, ArrowRight, Lock,
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
-import WinningStreak from '@/components/WinningStreak'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -120,12 +119,16 @@ const STYLE = `
 @keyframes mk-sheen { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 @keyframes mk-live { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.35); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
 @keyframes mk-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes mk-flick { 0%,100% { transform: translateY(0) scale(1) rotate(-3deg); } 25% { transform: translateY(-2px) scale(1.1) rotate(2deg); } 50% { transform: translateY(0) scale(.96) rotate(-2deg); } 75% { transform: translateY(-1px) scale(1.06) rotate(3deg); } }
+@keyframes mk-glow { 0%,100% { box-shadow: 0 0 0 0 rgba(34,197,94,.0), 0 0 6px 0 rgba(34,197,94,.25); } 50% { box-shadow: 0 0 0 3px rgba(34,197,94,.14), 0 0 16px 3px rgba(34,197,94,.5); } }
+@keyframes mk-glow-soft { 0%,100% { opacity: .5; } 50% { opacity: .95; } }
 @keyframes mk-drift { 0%,100% { transform: translate(0,0); } 50% { transform: translate(18px,-12px); } }
 .mk-rise { animation: mk-rise .55s cubic-bezier(.22,1,.36,1) both; }
+.mk-glow { animation: mk-glow 2.2s ease-in-out infinite; }
 .mk-live-card { animation: mk-live 2.4s ease-in-out infinite; }
 .mk-pop { animation: mk-pop .45s cubic-bezier(.22,1,.36,1) both; }
 .mk-sheen { background: linear-gradient(100deg, transparent 30%, rgba(34,197,94,.14) 50%, transparent 70%); background-size: 200% 100%; animation: mk-sheen 3.2s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .mk-rise, .mk-live-card, .mk-pop, .mk-sheen { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .mk-rise, .mk-live-card, .mk-pop, .mk-sheen, .mk-glow { animation: none !important; } }
 `
 
 // Clock estimated from kick-off (the free data feed has no match minute). Half-time is assumed to be about 15 minutes.
@@ -498,81 +501,95 @@ export default function Markets() {
 
   const hitN = perf && perf.settled > 0 ? (perf.won / perf.settled) * 100 : null
   const roiN = perf && perf.roi_stakes > 0 && perf.roi_profit != null ? (perf.roi_profit / perf.roi_stakes) * 100 : null
-  const cPub = useCountUp(perf ? perf.published : null), cSet = useCountUp(perf ? perf.settled : null), cHit = useCountUp(hitN), cRoi = useCountUp(roiN)
+  const cSet = useCountUp(perf ? perf.settled : null), cHit = useCountUp(hitN), cRoi = useCountUp(roiN)
+  // Three or more wins in a row switches the fire badge on; the number is always the real settled streak.
+  const run = perf?.current_streak?.type === 'WON' ? perf.current_streak.len : 0
+  const hot = run >= 3
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 fade-up">
       <style>{STYLE}</style>
-      <div className="relative mb-5 overflow-hidden rounded-3xl bg-navy-950 text-white p-5 sm:p-6">
-        <div className="pointer-events-none absolute -top-16 -right-10 h-48 w-48 rounded-full bg-signal-green/25 blur-[60px]" style={{ animation: 'mk-drift 9s ease-in-out infinite' }} />
-        <div className="pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-sky-500/20 blur-[60px]" style={{ animation: 'mk-drift 12s ease-in-out infinite reverse' }} />
-        <div className="relative">
-        <p className="inline-flex items-center gap-1.5 text-xs font-display font-semibold uppercase tracking-[0.18em] bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent mb-1 [&>svg]:text-emerald-400">
-          <Sparkles size={14} className="text-emerald-600" /> Intelligence centre
-        </p>
-        <h1 className="text-2xl md:text-3xl font-display font-bold text-white">Clearer insights. One match at a time.</h1>
-        <p className="text-white/60 text-sm mt-1">Researched analysis with the model's probability set against the market's. Every analysis is reviewed before it goes live.</p>
-        </div>
-      </div>
-
-      <div className="mb-5"><WinningStreak compact /></div>
-
-      {/* Overview */}
-      <Link to="/performance" className="block mb-5 group">
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            { i: <Target size={13} />, l: 'Published', v: perf ? String(Math.round(cPub)) : '—', t: 'text-sky-500' },
-            { i: <ShieldCheck size={13} />, l: 'Settled', v: perf ? String(Math.round(cSet)) : '—', t: 'text-amber-500' },
-            { i: <TrendingUp size={13} />, l: 'Hit rate', v: hitN != null ? `${Math.round(cHit * 10) / 10}%` : '—', t: 'text-signal-green' },
-            { i: <Flame size={13} />, l: 'ROI', v: roiN != null ? `${sign(Math.round(cRoi * 10) / 10)}%` : '—', t: 'text-violet-500' },
-          ].map((s) => (
-            <div key={s.l} className="mk-rise rounded-xl bg-white border border-black/10 p-2.5 shadow-sm transition-transform group-hover:-translate-y-0.5" style={{ animationDelay: `${['Published', 'Settled', 'Hit rate', 'ROI'].indexOf(s.l) * 80}ms` }}>
-              <div className={`flex items-center gap-1 ${s.t} text-[10px] font-mono uppercase tracking-wide`}>{s.i}{s.l}</div>
-              <p className="text-lg font-bold text-navy-950 leading-tight mt-0.5">{s.v}</p>
+      {/* Intelligence centre: one compact card holds the title, the winning streak and the headline numbers */}
+      <Link to="/performance" className="group mb-3 block">
+        <div className="relative overflow-hidden rounded-2xl bg-navy-950 px-4 py-3 text-white shadow-md">
+          <div className="pointer-events-none absolute -top-12 -right-8 h-32 w-32 rounded-full bg-signal-green/25 blur-[50px]" style={{ animation: 'mk-drift 9s ease-in-out infinite' }} />
+          {hot && <div className="pointer-events-none absolute -bottom-12 left-6 h-24 w-40 rounded-full bg-orange-500/30 blur-[44px]" style={{ animation: 'mk-glow-soft 2.4s ease-in-out infinite' }} />}
+          <div className="relative flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1 text-[10px] font-display font-semibold uppercase tracking-[0.18em] text-emerald-400"><Sparkles size={11} /> Intelligence centre</p>
+              <h1 className="font-display text-[15px] font-bold leading-snug text-white sm:text-lg">Clearer insights. One match at a time.</h1>
             </div>
-          ))}
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/80 transition group-hover:bg-white/20">Record <ArrowRight size={10} /></span>
+          </div>
+          <div className="relative mt-2.5 flex items-stretch gap-1.5">
+            {hot && (
+              <div className="mk-rise flex shrink-0 items-center gap-1.5 rounded-xl border border-orange-400/50 bg-gradient-to-br from-orange-500/25 to-amber-400/10 px-2.5 py-1.5">
+                <span className="text-xl leading-none" style={{ animation: 'mk-flick 1.3s ease-in-out infinite', display: 'inline-block' }} aria-hidden>🔥</span>
+                <div className="leading-none">
+                  <p className="bg-gradient-to-r from-orange-300 to-amber-200 bg-clip-text text-lg font-extrabold text-transparent">{run}</p>
+                  <p className="mt-0.5 text-[8.5px] font-bold uppercase tracking-wide text-amber-200/90">in a row</p>
+                </div>
+              </div>
+            )}
+            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1.5">
+              {[
+                { l: 'Hit rate', v: hitN != null ? `${Math.round(cHit * 10) / 10}%` : '—', t: 'text-signal-green' },
+                { l: 'Settled', v: perf ? `${Math.round(cSet)}` : '—', t: 'text-sky-300' },
+                { l: 'ROI', v: roiN != null ? `${sign(Math.round(cRoi * 10) / 10)}%` : '—', t: 'text-violet-300' },
+              ].map((x, i) => (
+                <div key={x.l} className="mk-rise rounded-xl bg-white/[.07] px-1.5 py-1.5" style={{ animationDelay: `${i * 70}ms` }}>
+                  <p className="text-[8.5px] font-semibold uppercase tracking-wide text-white/50">{x.l}</p>
+                  <p className={`whitespace-nowrap text-[14px] font-bold leading-tight ${x.t}`}>{x.v}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="relative mt-1.5 text-[9.5px] leading-snug text-white/40">
+            {perf && perf.settled > 0 ? `${perf.settled} settled of ${perf.published} published${perf.settled < 20 ? ', a small sample' : ''}. Past results do not guarantee future ones.` : 'Results appear once published matches are settled. Nothing is estimated.'}
+          </p>
         </div>
-        <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1">
-          {perf && perf.settled > 0 ? `Based on ${perf.settled} settled published ${perf.settled === 1 ? 'analysis' : 'analyses'}. ` : 'Results appear once published matches are settled. Nothing is estimated. '}
-          <span className="text-signal-green font-semibold inline-flex items-center gap-0.5 group-hover:underline">Track record <ArrowRight size={11} /></span>
-        </p>
       </Link>
 
-      {/* Calendar */}
-      <div className="mb-4">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-xs font-bold text-navy-950 uppercase tracking-wider flex items-center gap-1.5"><CalendarIcon size={14} className="text-signal-green" /> Match calendar</h2>
-          <label className="text-xs font-semibold text-signal-green cursor-pointer relative">
-            Pick a date
-            <input type="date" value={day} max={PUBLISH_END} onChange={(e) => pickDay(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer w-full" aria-label="Pick a date" />
-          </label>
+      {/* Calendar: compact strip, days with published matches glow */}
+      <div className="mb-3">
+        <div className="mb-1.5 flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-navy-950"><CalendarIcon size={13} className="text-signal-green" /> Match calendar</h2>
+          <div className="flex items-center gap-3 text-[10px] text-slate-400">
+            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-signal-green" />published</span>
+            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-slate-400" />settled</span>
+            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-red-500" />live</span>
+            <label className="relative cursor-pointer text-[11px] font-semibold text-signal-green">
+              Pick a date
+              <input type="date" value={day} max={PUBLISH_END} onChange={(e) => pickDay(e.target.value)} className="absolute inset-0 w-full cursor-pointer opacity-0" aria-label="Pick a date" />
+            </label>
+          </div>
         </div>
-        <div ref={stripRef} className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 snap-x [scrollbar-width:none]">
-          {strip.map((k) => {
+        <div ref={stripRef} className="-mx-4 flex snap-x gap-1.5 overflow-x-auto px-4 py-1.5 [scrollbar-width:none]">
+          {strip.map((k, i) => {
             const active = k === day
             const list = byDay[k] ?? []
             const live = list.some((x) => x.match.status === 'LIVE')
             const settled = list.length > 0 && list.every((x) => results[x.id])
+            const open = list.length > 0 && !settled
             const future = k > PUBLISH_END
+            const cls = active
+              ? 'border-navy-950 bg-navy-950 text-white shadow-md'
+              : open ? 'mk-glow border-signal-green/60 bg-emerald-50 text-navy-950'
+              : list.length ? 'border-black/10 bg-slate-50 text-slate-500' : 'border-black/10 bg-white text-slate-400'
             return (
-              <button key={k} data-active={active} onClick={() => pickDay(k)} disabled={future && !list.length}
-                className={`snap-center shrink-0 w-[70px] rounded-2xl border py-2 text-center transition-all duration-300 active:scale-95 disabled:opacity-40 ${active ? 'bg-navy-950 text-white border-navy-950 shadow-md -translate-y-0.5' : 'bg-white text-slate-500 border-black/10'}`}>
-                <span className={`block text-[10px] uppercase font-semibold ${active ? 'text-signal-green' : 'text-slate-400'}`}>{label(k)}</span>
-                <span className="block text-lg font-bold leading-tight">{keyToDate(k).toLocaleDateString('en-KE', { day: 'numeric', timeZone: TZ })}</span>
-                <span className="block text-[10px] opacity-70">{keyToDate(k).toLocaleDateString('en-KE', { month: 'short', timeZone: TZ })}</span>
-                <span className="mt-1 flex justify-center gap-1 h-1.5">
-                  {list.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${settled ? 'bg-slate-400' : 'bg-signal-green'}`} />}
-                  {live && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />}
-                </span>
+              <button key={k} data-active={active} onClick={() => pickDay(k)} disabled={future && !list.length} style={open && !active ? { animationDelay: `${i * 160}ms` } : undefined}
+                className={`relative w-[52px] shrink-0 snap-center rounded-xl border py-1 text-center transition-all duration-300 active:scale-95 disabled:opacity-40 ${cls}`}>
+                <span className={`block text-[8.5px] font-semibold uppercase leading-tight ${active ? 'text-signal-green' : open ? 'text-emerald-600' : 'text-slate-400'}`}>{label(k)}</span>
+                <span className="block text-[15px] font-bold leading-tight">{keyToDate(k).toLocaleDateString('en-KE', { day: 'numeric', timeZone: TZ })}</span>
+                <span className="block text-[8.5px] leading-tight opacity-70">{keyToDate(k).toLocaleDateString('en-KE', { month: 'short', timeZone: TZ })}</span>
+                {list.length > 0 && (
+                  <span className={`absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none text-white ${settled ? 'bg-slate-400' : 'bg-signal-green'}`}>{list.length}</span>
+                )}
+                {live && <span className="absolute bottom-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 animate-pulse rounded-full bg-red-500" />}
               </button>
             )
           })}
         </div>
-        <p className="text-[11px] text-slate-400 mt-1">
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-signal-green mr-1" />published
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-400 mx-1 ml-3" />settled
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 mx-1 ml-3" />live
-        </p>
       </div>
 
       {error && (
