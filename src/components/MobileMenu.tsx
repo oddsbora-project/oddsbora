@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { X, Home, Sparkles, Compass, BarChart3, Newspaper, Info, ShieldCheck, LogIn, UserPlus, ChevronRight } from 'lucide-react'
 import OddsBoraLogo from './OddsBoraLogo' // Import the new logo component
+import { SocialRow } from '@/components/SocialLinks'
 
 const LEGAL_LINKS = [
   { to: '/privacy-policy', label: 'Privacy Policy' },
@@ -113,6 +114,11 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
             </span>
             <ChevronRight size={16} className="text-navy-950/25" />
           </Link>
+
+          <div className="border-t border-black/5 px-5 pt-4">
+            <p className="mb-2 text-center text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow OddsBora</p>
+            <SocialRow size={40} className="justify-center" />
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-5 py-4 text-xs font-semibold">
             {LEGAL_LINKS.map((link, i) => (
