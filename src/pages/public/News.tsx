@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Flame, Newspaper, Search, TrendingUp, Video } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { ARTICLE_COLS, type Article, articlePath, useCategories } from '@/lib/news'
-import { SocialRow, FollowCard } from '@/components/SocialLinks'
+import { SocialRow } from '@/components/SocialLinks'
 import { CatPill, Meta, NewsCard, Thumb } from '@/components/news/NewsParts'
 
 const PAGE = 12
@@ -123,7 +123,6 @@ export default function News() {
           </div>
 
           <aside className="space-y-8">
-            <FollowCard tone="light" title="Follow OddsBora" sub="News, picks and results across our channels." />
             {trending.length > 0 && <MiniList title="Trending" icon={<Flame size={16} className="text-orange-500" />} list={trending} />}
             {popular.length > 0 && <MiniList title="Most read" icon={<TrendingUp size={16} className="text-signal-green" />} list={popular} />}
           </aside>
