@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { useAuth } from '@/lib/auth-context'
+import { SocialRow } from '@/components/SocialLinks'
 
 interface AppMobileMenuProps {
   open: boolean
@@ -129,6 +130,11 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
               </Link>
             )
           })}
+
+          <div className="px-5 pt-4">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Follow OddsBora</p>
+            <SocialRow size={40} onDark />
+          </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-4 pb-2 text-xs font-semibold">
             {LEGAL_LINKS.map((link, i) => (
