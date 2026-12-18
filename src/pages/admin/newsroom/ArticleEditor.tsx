@@ -6,13 +6,15 @@ import { type Article, ARTICLE_COLS, STATUS_LABEL, STATUS_TONE, type Source, art
 import { ArticleBody } from '@/components/news/NewsParts'
 import { Field, Notice, btnDanger, btnGhost, btnPrimary, card, eatToIso, inp } from './ui'
 import ImageStudio from './ImageStudio'
+import SeoPanel from './SeoPanel'
+import { type SeoDraft, buildChecklist, checkSummary } from '@/lib/seoEditor'
 
 interface Claim { claim: string; refs?: string[]; independent?: number }
 interface Admin { model: string | null; input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; confidence?: string; independent_sources?: number; degraded?: boolean; confirmed?: Claim[]; unconfirmed?: Claim[]; conflicts?: { topic: string; versions: { claim: string }[] }[]; outstanding?: string[]; providers?: { discovery?: string[]; football?: string[]; failed?: { id: string; error: string }[] }; sources?: { ref: string; publisher: string; source_url: string; published_at: string | null; provider: string; group: string }[]; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
 interface Rev { id: string; headline_snapshot: string; content_snapshot: string; subtitle_snapshot: string | null; excerpt_snapshot: string | null; revision_reason: string | null; created_at: string }
-interface Draft { headline: string; subtitle: string; excerpt: string; content: string; category_id: string; competition: string; author_name: string; tags: string; featured_image_url: string; featured_image_alt: string; seo_title: string; seo_description: string; is_featured: boolean; is_trending: boolean }
+interface Draft extends SeoDraft { author_name: string; is_featured: boolean; is_trending: boolean }
 
-const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
+const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', slug: a.slug ?? '', seo_keyword: a.seo_keyword ?? '', seo_related: (a.seo_related ?? []).join(', '), seo_intent: a.seo_intent ?? '', og_title: a.og_title ?? '', og_description: a.og_description ?? '', og_image_url: a.og_image_url ?? '', noindex: !!a.noindex, image_caption: a.image_caption ?? '', image_credit: a.image_credit ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
 
 export default function ArticleEditor() {
   const { id = '' } = useParams()
@@ -48,6 +50,7 @@ export default function ArticleEditor() {
   if (!a || !d) return <p className="text-sm text-slate-500">Loading…</p>
   const live = a.status === 'PUBLISHED'
   const upd = <K extends keyof Draft>(k: K, v: Draft[K]) => { setD({ ...d, [k]: v }); setDirty(true) }
+  const setSeo = <K extends keyof SeoDraft>(k: K, v: SeoDraft[K]) => upd(k, v as Draft[K])
   const issues = adm?.validation?.issues ?? []
   const critical = issues.filter((i) => i.level === 'critical')
   const resolved = !!adm?.validation?.critical_resolved
@@ -61,10 +64,15 @@ export default function ArticleEditor() {
   }
   const save = () => {
     if (live && reason.trim().length < 3) { setMsg({ k: 'warn', t: 'Add a short reason for this edit. It is kept in the revision history.' }); return Promise.resolve(false) }
-    const patch = { ...d, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12), category_id: d.category_id || null, media_type: a.media_type === 'none' && d.featured_image_url ? 'image' : a.media_type }
+    const patch = { ...d, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12), seo_related: d.seo_related.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10), category_id: d.category_id || null, media_type: a.media_type === 'none' && d.featured_image_url ? 'image' : a.media_type }
     return run(() => supabase.rpc('admin_news_save_article', { p_id: id, p_patch: patch, p_reason: reason || null }), 'Saved').then((ok) => { if (ok) setReason(''); return ok })
   }
   const act = async (action: string, extra: { at?: string; note?: string } = {}, label = 'Done') => {
+    if (['publish', 'schedule', 'approve'].includes(action)) {
+      const cs = buildChecklist({ d, slugTaken: null, sourcesCount: src.length, workflow: a.workflow, mediaType: a.media_type, hasPublishedDate: !!a.published_at, linkCount: (d.content.match(/\]\(\/[^)]*\)/g) ?? []).length })
+      const todo = cs.filter((c) => c.state === 'attention' && ['seo_title', 'seo_desc', 'topic', 'alt', 'image', 'slug'].includes(c.id))
+      if (todo.length && !window.confirm(`SEO checklist: ${checkSummary(cs).done} of ${checkSummary(cs).total} complete.\n\nStill open:\n${todo.map((c) => '• ' + c.label).join('\n')}\n\nContinue anyway? (The story itself is still fact-checked separately.)`)) return
+    }
     if (dirty && !(await save())) return
     await run(() => supabase.rpc('admin_news_set_status', { p_article: id, p_action: action, p_at: extra.at ?? null, p_note: extra.note ?? null }), label)
   }
@@ -111,10 +119,6 @@ export default function ArticleEditor() {
         </div>
         <Field label="Body" hint="Use a line starting with ## for a subheading. Leave a blank line between paragraphs."><textarea className={`${inp} font-mono`} rows={16} value={d.content} onChange={(e) => upd('content', e.target.value)} /></Field>
         <Field label="Tags (comma separated)"><input className={inp} value={d.tags} onChange={(e) => upd('tags', e.target.value)} /></Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="SEO title"><input className={inp} maxLength={120} value={d.seo_title} onChange={(e) => upd('seo_title', e.target.value)} /></Field>
-          <Field label="SEO description"><input className={inp} maxLength={200} value={d.seo_description} onChange={(e) => upd('seo_description', e.target.value)} /></Field>
-        </div>
         <div className="flex gap-5 text-xs font-semibold text-slate-600">
           <label className="flex items-center gap-2"><input type="checkbox" checked={d.is_featured} onChange={(e) => upd('is_featured', e.target.checked)} /> Featured story</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={d.is_trending} onChange={(e) => upd('is_trending', e.target.checked)} /> Pin as trending</label>
@@ -125,9 +129,16 @@ export default function ArticleEditor() {
         <h3 className="text-sm font-bold text-slate-800">Image</h3>
         {d.featured_image_url && <img src={d.featured_image_url} alt="" className="w-full max-w-md rounded-lg" />}
         <Field label="Alt text (describe the picture)"><input className={inp} value={d.featured_image_alt} onChange={(e) => upd('featured_image_alt', e.target.value)} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Caption (shown under the picture)"><input className={inp} maxLength={300} value={d.image_caption} onChange={(e) => upd('image_caption', e.target.value)} /></Field>
+          <Field label="Photo credit / source"><input className={inp} maxLength={150} value={d.image_credit} onChange={(e) => upd('image_credit', e.target.value)} /></Field>
+        </div>
         <button className={btnGhost} onClick={() => setStudio((s) => !s)}>{studio ? 'Close Image Studio' : d.featured_image_url ? 'Replace image' : 'Add image'}</button>
         {studio && <ImageStudio articleId={id} onSaved={(r) => { upd('featured_image_url', r.url); setStudio(false) }} />}
       </section>
+
+      <SeoPanel d={d} set={setSeo} articleId={id} savedSlug={a.slug} wasPublished={!!a.published_at} categoryName={cats.find((c) => c.id === d.category_id)?.name ?? ''}
+        sourcesCount={src.length} sourceNames={src.map((x) => x.publisher || x.source_url)} workflow={a.workflow} mediaType={a.media_type} />
 
       <section className={`${card} space-y-2`}>
         <h3 className="text-sm font-bold text-slate-800">Sources</h3>
