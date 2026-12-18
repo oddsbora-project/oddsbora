@@ -1,9 +1,17 @@
 {
   "name": "oddsbora",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-09-14",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Run the worker for page requests; keep big static folders served straight from assets.
+    "run_worker_first": ["/*", "!/assets/*", "!/hero/*", "!/sound/*"]
+  },
+  "vars": {
+    "SUPABASE_URL": "https://qzznjlsamqoizdjybdqs.supabase.co",
+    // Public anon key (same value the website already ships to every browser).
+    "SUPABASE_ANON_KEY": "sb_publishable_s2DSZkXEPSeaUCcDgNe35A_1ygZQaRK"
   }
 }
-
