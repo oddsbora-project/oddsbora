@@ -26,14 +26,15 @@ export default function CreateNews() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ k: 'error' | 'ok' | 'warn'; t: string } | null>(null)
   const [track, setTrack] = useState<{ articleId: string; jobId: string } | null>(null)
-  const [job, setJob] = useState<{ status: string; stage: string | null; progress: number; error_message: string | null } | null>(null)
+  const [job, setJob] = useState<{ status: string; stage: string | null; progress: number; error_message: string | null; waiting_reason: string | null; next_run_at: string | null; current_provider: string | null } | null>(null)
+  const [dupe, setDupe] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }))
 
   useEffect(() => {
     if (!track) return
     const poll = async () => {
-      const { data } = await supabase.from('news_jobs').select('status, stage, progress, error_message').eq('id', track.jobId).maybeSingle()
+      const { data } = await supabase.from('news_jobs').select('status, stage, progress, error_message, waiting_reason, next_run_at, current_provider').eq('id', track.jobId).maybeSingle()
       if (data) setJob(data)
       if (data && ['completed', 'failed'].includes(data.status) && timer.current) { window.clearInterval(timer.current); timer.current = null }
     }
@@ -41,8 +42,8 @@ export default function CreateNews() {
     return () => { if (timer.current) window.clearInterval(timer.current) }
   }, [track])
 
-  async function submit() {
-    setMsg(null)
+  async function submit(force = false) {
+    setMsg(null); setDupe(null)
     if (!f.category_id) { setMsg({ k: 'error', t: 'Choose a sport.' }); return }
     const input: Record<string, unknown> = { category_id: f.category_id, competition: f.competition || null, instructions: f.instructions || null, featured_image_url: image }
     if (wf === 'match') Object.assign(input, { home: f.home?.trim(), away: f.away?.trim(), score: f.score, match_date: f.match_date || null, stats: f.stats || null })
@@ -62,8 +63,8 @@ export default function CreateNews() {
           input.video = { path: `video/${id}.${ext}`, bucket: 'news-originals', size: vid.size, mime: vid.type, url: supabase.storage.from('news-media').getPublicUrl(`video/${id}.${ext}`).data.publicUrl }
         } else throw new Error('Upload a video or paste a YouTube link.')
       }
-      const { data, error } = await supabase.functions.invoke('news-engine', { body: { action: 'create', workflow: wf, input } })
-      if (error) { let t = error.message; try { const b = await (error as unknown as { context: Response }).context.json(); if (b?.error) t = b.error } catch { /* keep */ } throw new Error(t) }
+      const { data, error } = await supabase.functions.invoke('news-engine', { body: { action: 'create', workflow: wf, input, force } })
+      if (error) { let t = error.message; try { const b = await (error as unknown as { context: Response }).context.json(); if (b?.error) t = b.error; if (b?.duplicate_story) setDupe(b.article_id) } catch { /* keep */ } throw new Error(t) }
       if (!data?.ok) throw new Error(data?.error || 'Could not start')
       setTrack({ articleId: data.article_id, jobId: data.job_id })
       if (data.duplicate) setMsg({ k: 'warn', t: 'An identical request was started in the last 15 minutes, so no new one was created.' })
@@ -77,6 +78,7 @@ export default function CreateNews() {
       <div className={`${card} space-y-3`}>
         <h2 className="text-base font-bold text-slate-800">{done ? 'Draft ready for review' : failed ? 'Generation failed' : 'Working on it…'}</h2>
         <div className="h-2 overflow-hidden rounded bg-slate-100"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${done ? 100 : job?.progress ?? 5}%` }} /></div>
+        {job?.waiting_reason && job.status === 'pending' && <Notice kind="warn">Saved and waiting for an available provider. It resumes by itself{job.next_run_at ? ` (next try ${new Date(job.next_run_at).toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit' })} EAT)` : ''}. Nothing is lost.</Notice>}
         <p className="text-xs text-slate-500">{job ? `Stage: ${STATUS_LABEL[job.stage ?? ''] ?? job.stage ?? job.status}` : 'Starting'}. You can leave this page. The job keeps running and appears in AI queue.</p>
         {failed && <Notice kind="error">{job?.error_message || 'Unknown error'}</Notice>}
         <div className="flex gap-2">
@@ -134,7 +136,8 @@ export default function CreateNews() {
           {showStudio && !image && <div className="mt-3"><ImageStudio articleId={null} onSaved={(r) => { setImage(r.url); setShowStudio(false) }} /></div>}
         </div>
         {msg && <Notice kind={msg.k}>{msg.t}</Notice>}
-        <button disabled={busy || !user} className={btnPrimary} onClick={submit}>{busy ? 'Starting…' : 'Generate draft'}</button>
+        <button disabled={busy || !user} className={btnPrimary} onClick={() => submit()}>{busy ? 'Starting…' : 'Generate draft'}</button>
+        {dupe && <div className="flex gap-2"><button className={btnGhost} onClick={() => nav(`/admin/newsroom/articles/${dupe}`)}>Open existing story</button><button className={btnGhost} onClick={() => submit(true)}>Create anyway</button></div>}
         <p className="text-[11px] text-slate-400">The draft goes to review first. The AI only writes what it can source. Anything it cannot verify is left out or flagged.</p>
       </div>
     </div>
