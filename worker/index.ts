@@ -10,7 +10,7 @@
  *   - marks private pages noindex and returns 404 for unknown URLs and unpublished articles
  * It only reads published data through the public Supabase API (the same access any visitor has).
  */
-import { DEFAULT_OG_IMAGE, PUBLIC_PAGES, RETIRED, SITE_NAME, SITE_URL, isNoindex, normalisePath, organizationJsonLd } from '../src/lib/seoRoutes'
+import { DEFAULT_OG_IMAGE, PUBLIC_PAGES, RETIRED, SITE_NAME, SITE_URL, isNoindex, normalisePath, organizationJsonLd } from '../src/lib/seoRoutes.ts'
 
 interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; SUPABASE_URL: string; SUPABASE_ANON_KEY: string }
 
@@ -24,21 +24,17 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…')
 const jsonLd = (o: unknown) => `<script type="application/ld+json" data-ssr="1">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`
 
-// Icon files were uploaded with " (1)" in their names while the manifest and <head> use the clean names.
-const ALIASES: Record<string, string> = {
-  '/apple-touch-icon.png': '/apple-touch-icon (1).png', '/icon-192.png': '/icon-192 (1).png',
-  '/icon-512.png': '/icon-512 (1).png', '/icon-maskable-512.png': '/icon-maskable-512 (1).png',
-}
-
 async function sb<T>(env: Env, query: string): Promise<T[]> {
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${query}`, {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` },
+    // Legacy anon keys are JWTs and may also be sent as Bearer; new sb_publishable_ keys are not JWTs and go in `apikey` only.
+    headers: env.SUPABASE_ANON_KEY.startsWith('eyJ') ? { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } : { apikey: env.SUPABASE_ANON_KEY },
     cf: { cacheTtl: 60, cacheEverything: true },
   } as RequestInit)
   if (!r.ok) throw new Error(`supabase ${r.status}`)
   return (await r.json()) as T[]
 }
-const nowIso = () => new Date().toISOString()
+/** Rounded down to the minute so identical queries share one cached response. */
+const nowIso = () => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString()
 const ART_COLS = 'id,slug,headline,excerpt,content,author_name,featured_image_url,featured_image_alt,published_at,last_material_update_at,updated_at,seo_title,seo_description,tags,category_id'
 
 async function getArticle(env: Env, key: string): Promise<Art | null> {
@@ -52,14 +48,6 @@ function robotsTxt() {
   return `User-agent: *
 Allow: /
 Disallow: /admin
-Disallow: /login
-Disallow: /register
-Disallow: /forgot-password
-Disallow: /profile
-Disallow: /subscription
-Disallow: /notifications
-Disallow: /performance
-Disallow: /delete-account
 
 Sitemap: ${SITE_URL}/sitemap.xml
 `
@@ -73,7 +61,7 @@ async function sitemap(env: Env, kind: string): Promise<Response> {
       ['pages', 'articles', 'news'].map((k) => `  <sitemap><loc>${SITE_URL}/sitemap-${k}.xml</loc></sitemap>\n`).join('') + `</sitemapindex>\n`)
   }
   if (kind === 'pages') return xml(urlset(Object.keys(PUBLIC_PAGES).map((p) => `  <url><loc>${SITE_URL}${p === '/' ? '/' : p}</loc></url>\n`).join('')))
-  const sinceNews = new Date(Date.now() - 2 * 86400_000).toISOString()
+  const sinceNews = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 2 * 86400_000).toISOString()
   const rows = await sb<Art>(env, `news_articles?select=id,slug,headline,published_at,last_material_update_at,updated_at&status=eq.PUBLISHED&published_at=lte.${nowIso()}${kind === 'news' ? `&published_at=gte.${sinceNews}` : ''}&order=published_at.desc&limit=1000`)
   if (kind === 'news') {
     return xml(urlset(rows.map((a) => `  <url><loc>${articleUrl(a)}</loc><news:news><news:publication><news:name>${SITE_NAME}</news:name><news:language>en</news:language></news:publication><news:publication_date>${new Date(a.published_at).toISOString()}</news:publication_date><news:title>${esc(a.headline)}</news:title></news:news></url>\n`).join(''), ' xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"'))
@@ -141,8 +129,6 @@ export default {
     if (path === '/robots.txt') return new Response(robotsTxt(), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     const sm = path.match(/^\/sitemap(?:-(pages|articles|news))?\.xml$/)
     if (sm) { try { return await sitemap(env, sm[1] ?? 'index') } catch { return new Response('Sitemap temporarily unavailable', { status: 503, headers: { 'retry-after': '300' } }) } }
-
-    if (ALIASES[path]) return env.ASSETS.fetch(new Request(new URL(ALIASES[path], url), request))
 
     const res = await env.ASSETS.fetch(request)
     const isHtml = (res.headers.get('content-type') || '').includes('text/html')
