@@ -66,6 +66,7 @@ export default function NewsDetail() {
     let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
     if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link) }
     link.href = url
+    document.head.querySelectorAll('script[data-ssr]').forEach((n) => n.remove())
     const ld = document.createElement('script')
     ld.type = 'application/ld+json'; ld.id = 'news-jsonld'
     ld.text = JSON.stringify({
