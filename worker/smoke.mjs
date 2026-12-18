@@ -4,10 +4,12 @@
 // It does NOT test the real Cloudflare runtime: that is what a deploy preview is for.
 const DAY = 86400_000, now = Date.now()
 const KEY = 'sb_publishable_TESTKEY_should_never_appear_in_output'
-const row = (o) => ({ id: crypto.randomUUID(), slug: null, headline: 'H', excerpt: 'Ex', content: 'Para one.\n\n## Sub\n\nPara <two> & more.', author_name: null, featured_image_url: null, featured_image_alt: null, last_material_update_at: null, updated_at: new Date(now).toISOString(), seo_title: null, seo_description: null, tags: [], category_id: null, ...o })
+const row = (o) => ({ id: crypto.randomUUID(), slug: null, headline: 'H', excerpt: 'Ex', content: 'Para one.\n\n## Sub\n\nPara <two> & more.', author_name: null, featured_image_url: null, featured_image_alt: null, last_material_update_at: null, updated_at: new Date(now).toISOString(), seo_title: null, seo_description: null, tags: [], category_id: null, seo_keyword: null, seo_related: [], og_title: null, og_description: null, og_image_url: null, noindex: false, image_caption: null, image_credit: null, ...o })
 const DB = [
   row({ slug: 'fresh-story', headline: 'Fresh story', seo_title: 'Fresh SEO title', seo_description: 'Fresh description', status: 'PUBLISHED', published_at: new Date(now - 3600e3).toISOString(), featured_image_url: 'https://x/y-1600.jpg', featured_image_alt: 'A pitch' }),
   row({ slug: 'old-story', headline: 'Old story', status: 'PUBLISHED', published_at: new Date(now - 5 * DAY).toISOString() }),
+  row({ slug: 'hidden-story', headline: 'Hidden by editor', status: 'PUBLISHED', noindex: true, published_at: new Date(now - 3600e3).toISOString() }),
+  row({ slug: 'new-name', headline: 'Renamed story', status: 'PUBLISHED', published_at: new Date(now - 6 * DAY).toISOString(), og_title: 'Social title', og_description: 'Social desc', og_image_url: 'https://cdn.example/social.jpg', seo_keyword: 'premier league results', seo_related: ['arsenal'], featured_image_url: 'https://x/z-1600.jpg', featured_image_alt: 'Alt', image_caption: 'Caption here', image_credit: 'Agency', content: 'Intro with [our methodology](/methodology) link and [bad](//evil.com) and [x](https://evil.com).\n\nSecond paragraph.' }),
   row({ slug: 'secret-draft', headline: 'SECRET DRAFT', status: 'DRAFT', published_at: new Date(now - 3600e3).toISOString() }),
   row({ slug: 'scheduled-future', headline: 'SECRET FUTURE', status: 'PUBLISHED', published_at: new Date(now + 5 * DAY).toISOString() }),
 ]
@@ -15,6 +17,7 @@ let outage = false, calls = []
 globalThis.fetch = async (u, init) => {
   calls.push({ u: String(u), headers: init?.headers })
   if (outage) return new Response('boom', { status: 500 })
+  if (String(u).includes('/news_slug_redirects')) { const old = new URL(u).searchParams.get('old_slug')?.replace('eq.', ''); const t = { 'old-name': 'new-name', 'draft-old': 'secret-draft' }[old]; const a = DB.find((r) => r.slug === t && r.status === 'PUBLISHED' && new Date(r.published_at) <= new Date()); return new Response(JSON.stringify(t ? [{ news_articles: a ? { slug: a.slug, id: a.id } : null }] : []), { status: 200 }) }
   const q = new URL(u).searchParams
   let rows = DB.filter((r) => {
     for (const [k, v] of q) {
@@ -74,13 +77,24 @@ for (const [p, h, to] of [['/news/', 'oddsbora.co.ke', 'https://oddsbora.co.ke/n
 x = await get('/favicon.ico'); ck('static asset passes through untouched', x.r.status === 200 && x.t === 'bin')
 x = await get('/icon-192.png'); ck('icon served directly (no alias needed after rename)', x.r.status === 200 && x.t === 'bin')
 const post = await w.fetch(new Request('https://oddsbora.co.ke/login', { method: 'POST' }), env); ck('POST passes through', post.status === 200)
+// --- Phase 2: indexing control, social overrides, slug redirects, inline links ---
+x = await get('/news/hidden-story'); ck('noindex article: 200, meta + header noindex,follow, still readable', x.r.status === 200 && robots(x.head) === 'noindex,follow' && x.r.headers.get('x-robots-tag') === 'noindex, follow' && x.root.includes('Hidden by editor'), JSON.stringify([robots(x.head), x.r.headers.get('x-robots-tag')]))
+x = await get('/sitemap-articles.xml'); ck('noindex article excluded from articles sitemap', !x.t.includes('hidden-story') && x.t.includes('new-name'))
+x = await get('/sitemap-news.xml'); ck('noindex article excluded from news sitemap', !x.t.includes('hidden-story'))
+x = await get('/news/new-name'); ck('social overrides: og/twitter title, description, image', x.head.includes('property="og:title" content="Social title"') && x.head.includes('property="og:description" content="Social desc"') && x.head.includes('property="og:image" content="https://cdn.example/social.jpg"') && x.head.includes('name="twitter:title" content="Social title"') && x.head.includes('name="twitter:image" content="https://cdn.example/social.jpg"'))
+ck('SEO title/description unaffected by social overrides', title(x.head) === 'Renamed story | OddsBora' && canon(x.head) === 'https://oddsbora.co.ke/news/new-name', title(x.head))
+ck('keywords from topic and related terms in JSON-LD', x.head.includes('premier league results') && x.head.includes('arsenal'))
+ck('image caption and credit in prerendered HTML', x.root.includes('Caption here') && x.root.includes('Photo: Agency'))
+ck('internal link rendered as absolute anchor; external and protocol-relative links not linked', x.root.includes('<a href="https://oddsbora.co.ke/methodology">our methodology</a>') && !x.root.includes('href="//evil') && !x.root.includes('href="https://evil'))
+x = await get('/news/old-name'); ck('old slug of renamed story -> 301 to new slug', x.r.status === 301 && x.r.headers.get('location') === 'https://oddsbora.co.ke/news/new-name', x.r.headers.get('location'))
+x = await get('/news/draft-old'); ck('old slug pointing at an unpublished story -> 404, no redirect', x.r.status === 404 && !x.r.headers.get('location'))
 outage = true
 x = await get('/news/fresh-story'); ck('Supabase outage on article -> app served (200), not a false 404', x.r.status === 200 && !x.head)
 x = await get('/sitemap-articles.xml'); ck('Supabase outage on sitemap -> 503 + Retry-After, no error detail', x.r.status === 503 && x.r.headers.get('retry-after') && !/supabase|boom|500/i.test(x.t))
 outage = false
 ck('publishable key sent only in apikey header (not Bearer)', calls.every((c) => c.headers.apikey === KEY && !c.headers.Authorization))
-ck('every Supabase request filters status=PUBLISHED and published_at<=now', calls.every((c) => c.u.includes('status=eq.PUBLISHED') && c.u.includes('published_at=lte.')))
-ck('only the project REST URL is called', calls.every((c) => c.u.startsWith('https://proj.supabase.co/rest/v1/news_articles?')))
+ck('every article request filters status=PUBLISHED and published_at<=now', calls.filter((c) => c.u.includes('/news_articles?')).every((c) => c.u.includes('status=eq.PUBLISHED') && c.u.includes('published_at=lte.')))
+ck('only the project REST URL is called', calls.every((c) => c.u.startsWith('https://proj.supabase.co/rest/v1/news_articles?') || c.u.startsWith('https://proj.supabase.co/rest/v1/news_slug_redirects?')))
 const everything = (await Promise.all(['/', '/news/fresh-story', '/sitemap.xml', '/robots.txt', '/news/nope'].map((p) => get(p).then((y) => y.t + y.head + y.root + [...y.r.headers].join(' '))))).join('')
 ck('API key never appears in any response body or header', !everything.includes('TESTKEY'))
 console.log(fails ? `\n${fails} FAILED` : '\nAll checks passed'); process.exit(fails ? 1 : 0)
