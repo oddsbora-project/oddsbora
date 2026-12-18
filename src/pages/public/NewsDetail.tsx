@@ -91,14 +91,15 @@ export default function NewsDetail() {
   const updated = a.last_material_update_at && a.published_at && new Date(a.last_material_update_at) > new Date(a.published_at)
   return (
     <article className="mx-auto max-w-3xl px-4 py-6 md:py-10">
+      {a.status !== 'PUBLISHED' && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">Admin preview. This story is {a.status.toLowerCase().replace(/_/g, ' ')} and is not visible to readers.</p>}
       <Link to="/news" className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-navy-950"><ArrowLeft size={14} /> All news</Link>
       <div className="flex flex-wrap items-center gap-2"><CatPill name={cat?.name} />{a.competition && <span className="text-xs font-semibold text-slate-500">{a.competition}</span>}</div>
-      <h1 className="mt-3 border-l-4 border-signal-green pl-4 font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy-950 md:text-5xl">{a.headline}</h1>
+      <h1 className="mt-3 border-l-4 border-signal-green pl-4 font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy-950 md:text-5xl">{a.headline || 'Untitled draft'}</h1>
       {a.subtitle && <p className="mt-4 text-lg leading-snug text-slate-600 md:text-xl">{a.subtitle}</p>}
 
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-black/10 py-3 text-xs text-slate-500">
         <span className="font-bold text-navy-950">{a.author_name || 'OddsBora Editorial'}</span>
-        <span>Published {fmtDate(a.published_at)}</span>
+        {a.published_at && <span>Published {fmtDate(a.published_at)}</span>}
         {updated && <span>Updated {fmtDate(a.last_material_update_at)}</span>}
         <span className="flex items-center gap-1"><Clock size={12} />{a.reading_time} min read</span>
         <span className="flex items-center gap-1"><Eye size={12} />{a.view_count.toLocaleString()} views</span>
