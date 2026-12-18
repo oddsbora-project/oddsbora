@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Flame, Newspaper, Search, TrendingUp, Video } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { ARTICLE_COLS, type Article, articlePath, useCategories } from '@/lib/news'
+import { SocialRow, FollowCard } from '@/components/SocialLinks'
 import { CatPill, Meta, NewsCard, Thumb } from '@/components/news/NewsParts'
 
 const PAGE = 12
@@ -71,6 +72,7 @@ export default function News() {
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">OddsBora Newsroom</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">Sports news, checked before it is published</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-500">Football, basketball, rugby and more. Every story lists its sources and is reviewed by our editors.</p>
+        <SocialRow size={32} label="Follow" className="mt-3" />
       </header>
 
       <div className="relative mb-4">
@@ -121,6 +123,7 @@ export default function News() {
           </div>
 
           <aside className="space-y-8">
+            <FollowCard tone="light" title="Follow OddsBora" sub="News, picks and results across our channels." />
             {trending.length > 0 && <MiniList title="Trending" icon={<Flame size={16} className="text-orange-500" />} list={trending} />}
             {popular.length > 0 && <MiniList title="Most read" icon={<TrendingUp size={16} className="text-signal-green" />} list={popular} />}
           </aside>
