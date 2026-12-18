@@ -8,6 +8,7 @@ import OddsBoraLogo from './OddsBoraLogo'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { usePresenceBeacon } from '@/lib/live'
+import { SocialRow } from '@/components/SocialLinks'
 
 // One shell for the whole site. Signed-out visitors and signed-in members see the same
 // header, tabs and pages; only the account links and the menu change.
@@ -57,6 +58,7 @@ export default function Layout() {
       </main>
 
       <footer className="hidden md:block border-t border-black/10 text-xs text-navy-950/50 text-center py-6 px-4">
+        <SocialRow size={36} label="Follow OddsBora" className="mb-4 justify-center" />
         OddsBora is a sports analytics platform, not a bookmaker. It does not guarantee outcomes or profits.
         18+ only. <Link to="/responsible-use" className="underline hover:text-navy-950 transition">Responsible use</Link>
       </footer>
