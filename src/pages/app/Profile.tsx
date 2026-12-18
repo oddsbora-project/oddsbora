@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { useLiveTick, useOnlineCount } from '@/lib/live'
+import { FollowCard } from '@/components/SocialLinks'
 import SubscriptionStatus from '@/components/SubscriptionStatus'
 import { useMySubscription } from '@/lib/subscription'
 
@@ -271,6 +272,9 @@ export default function Profile() {
         </div>
         <p className="mt-2 text-xs text-slate-500"><b className="text-navy-950">{a.referrals}</b> {a.referrals === 1 ? 'friend has' : 'friends have'} joined with your link.</p>
       </section>
+
+      {/* follow */}
+      <FollowCard tone="light" title="Follow OddsBora" sub="Free daily picks, results and updates." className="!rounded-2xl" />
 
       {/* details */}
       <form onSubmit={save} className={card + ' space-y-3'}>
