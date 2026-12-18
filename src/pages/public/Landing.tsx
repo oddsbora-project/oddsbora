@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { TrendingUp, Scale, ShieldCheck, BrainCircuit, ArrowRight, Sparkles } from 'lucide-react'
 import HeroCarousel from '@/components/HeroCarousel'
 import LiveIntelligencePreview from '@/components/LiveIntelligencePreview'
+import { SocialRow, FollowCard } from '@/components/SocialLinks'
 
 type Visual = 'probability' | 'compare' | 'signals' | 'history'
 
@@ -323,6 +324,7 @@ export default function Landing() {
               See How It Works
             </Link>
           </div>
+          <SocialRow size={34} label="Follow us" className="mt-6 justify-center" />
         </Reveal>
       </section>
 
@@ -432,6 +434,10 @@ export default function Landing() {
             </p>
           </div>
         </Reveal>
+      </section>
+
+      <section className="mx-auto max-w-xl px-4 pb-12">
+        <FollowCard title="Join the OddsBora community" sub="Free daily picks, match results and updates. Follow us on your favourite platform." />
       </section>
     </div>
   )
