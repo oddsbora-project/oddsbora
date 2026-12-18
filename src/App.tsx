@@ -37,6 +37,8 @@ import AdminOdds from '@/pages/admin/Odds'
 import AdminPredictions from '@/pages/admin/Predictions'
 import AdminUsers from '@/pages/admin/Users'
 import AdminDesk from '@/pages/admin/Desk'
+import Methodology from '@/pages/public/Methodology'
+import EditorialPolicy from '@/pages/public/EditorialPolicy'
 import AdminWinPosters from '@/pages/admin/WinPosters'
 import AdminPosters from '@/pages/admin/Posters'
 import AdminNewsroom from '@/pages/admin/newsroom/Newsroom'
@@ -61,6 +63,8 @@ export default function App() {
           <Route path="news" element={<News />} />
           <Route path="news/:slug" element={<NewsDetail />} />
           <Route path="about" element={<About />} />
+          <Route path="methodology" element={<Methodology />} />
+          <Route path="editorial-policy" element={<EditorialPolicy />} />
           <Route path="responsible-use" element={<ResponsibleUse />} />
           <Route path="privacy-policy" element={<PrivacyPolicy />} />
           <Route path="terms-of-service" element={<TermsOfService />} />
