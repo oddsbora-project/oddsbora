@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { TrendingUp, Scale, ShieldCheck, BrainCircuit, ArrowRight, Sparkles } from 'lucide-react'
 import HeroCarousel from '@/components/HeroCarousel'
 import LiveIntelligencePreview from '@/components/LiveIntelligencePreview'
-import WinningStreak from '@/components/WinningStreak'
 
 type Visual = 'probability' | 'compare' | 'signals' | 'history'
 
@@ -255,11 +254,6 @@ export default function Landing() {
             </p>
           </Reveal>
         </div>
-      </section>
-
-      {/* Winning streak: straight under the headline so it is seen first */}
-      <section className="mx-auto max-w-3xl px-4 pb-6 pt-4">
-        <WinningStreak />
       </section>
 
       {/* Logo & brand vision */}
