@@ -57,9 +57,10 @@ export default function NewsDetail() {
     const prev = document.title
     document.title = title
     setMeta('meta[name="description"]', 'name', 'description', desc)
-    setMeta('meta[property="og:title"]', 'property', 'og:title', a.seo_title || a.headline)
-    setMeta('meta[property="og:description"]', 'property', 'og:description', desc)
-    setMeta('meta[property="og:image"]', 'property', 'og:image', img)
+    setMeta('meta[property="og:title"]', 'property', 'og:title', a.og_title || a.seo_title || a.headline)
+    setMeta('meta[property="og:description"]', 'property', 'og:description', a.og_description || desc)
+    setMeta('meta[property="og:image"]', 'property', 'og:image', a.og_image_url || img)
+    setMeta('meta[name="robots"]', 'name', 'robots', a.noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large')
     setMeta('meta[property="og:url"]', 'property', 'og:url', url)
     setMeta('meta[property="og:type"]', 'property', 'og:type', 'article')
     setMeta('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary_large_image')
@@ -116,7 +117,10 @@ export default function NewsDetail() {
             <img src="/email-logo.png" alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/oddsbora-logo.png' }} className="pointer-events-none absolute right-3 top-3 h-7 w-auto opacity-80" />
           </div>
         ) : a.featured_image_url ? (
-          <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-2xl object-cover" />
+          <figure>
+            <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-2xl object-cover" />
+            {(a.image_caption || a.image_credit) && <figcaption className="mt-2 text-xs text-slate-500">{a.image_caption}{a.image_caption && a.image_credit ? ' · ' : ''}{a.image_credit && <span>Photo: {a.image_credit}</span>}</figcaption>}
+          </figure>
         ) : <Thumb a={a} className="aspect-video rounded-2xl" />}
       </div>
 
