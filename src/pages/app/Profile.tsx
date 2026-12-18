@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { useLiveTick, useOnlineCount } from '@/lib/live'
-import { FollowCard } from '@/components/SocialLinks'
+import { FollowList } from '@/components/SocialLinks'
 import SubscriptionStatus from '@/components/SubscriptionStatus'
 import { useMySubscription } from '@/lib/subscription'
 
@@ -274,7 +274,7 @@ export default function Profile() {
       </section>
 
       {/* follow */}
-      <FollowCard tone="light" title="Follow OddsBora" sub="Free daily picks, results and updates." className="!rounded-2xl" />
+      <FollowList />
 
       {/* details */}
       <form onSubmit={save} className={card + ' space-y-3'}>
