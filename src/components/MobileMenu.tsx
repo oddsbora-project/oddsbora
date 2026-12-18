@@ -8,6 +8,8 @@ const LEGAL_LINKS = [
   { to: '/privacy-policy', label: 'Privacy Policy' },
   { to: '/terms-of-service', label: 'Terms of Service' },
   { to: '/cookie-policy', label: 'Cookie Policy' },
+  { to: '/methodology', label: 'Methodology' },
+  { to: '/editorial-policy', label: 'Editorial Policy' },
 ]
 
 interface MobileMenuProps {
