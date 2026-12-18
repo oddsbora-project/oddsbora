@@ -479,7 +479,18 @@ function scheduleSignature(ac: BaseAudioContext, out: AudioNode, T0: number, buf
 }
 
 /* ───────── video recording ───────── */
-export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm'; audio: boolean } | null> {
+export type SoundMode = 'match' | 'result'
+
+/** Plays the 15 s signature track from 0 s: hit at 0 s, climax at about 9.3 s, three-note signature at about 12.4 s. */
+function scheduleResultSound(ac: BaseAudioContext, out: AudioNode, T0: number, buf: AudioBuffer, seconds: number) {
+  const master = ac.createGain()
+  master.gain.setValueAtTime(0.9, T0); master.gain.setValueAtTime(0.9, T0 + seconds - 0.6); master.gain.linearRampToValueAtTime(0, T0 + seconds - 0.05)
+  master.connect(out)
+  const src = ac.createBufferSource(); src.buffer = buf; src.connect(master); src.start(T0)
+}
+
+/** Records any canvas animation to MP4/WebM with sound. `draw` paints the frame for time t (seconds). */
+export async function recordFrames(draw: (cv: HTMLCanvasElement, t: number) => void, seconds: number, mode: SoundMode, onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm'; audio: boolean } | null> {
   if (typeof MediaRecorder === 'undefined') return null
   const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
   const mime = types.find((m) => MediaRecorder.isTypeSupported(m))
@@ -498,14 +509,15 @@ export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: n
         const r = await fetch(SIGNATURE_SOUND)
         if (r.ok) sig = await ac.decodeAudioData(await r.arrayBuffer())
       } catch { sig = null }
-      if (sig) scheduleSignature(ac, dest, ac.currentTime + 0.2, sig)
+      if (mode === 'result') { if (sig) scheduleResultSound(ac, dest, ac.currentTime + 0.2, sig, seconds) }
+      else if (sig) scheduleSignature(ac, dest, ac.currentTime + 0.2, sig)
       else scheduleAudio(ac, dest, ac.currentTime + 0.2)
       audioTracks = dest.stream.getAudioTracks()
     }
   } catch { ac = null; audioTracks = [] }
 
   const cv = document.createElement('canvas')
-  renderVideoFrame(cv, d, A, 0)
+  draw(cv, 0)
   const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...audioTracks])
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 })
   const chunks: Blob[] = []
@@ -516,9 +528,9 @@ export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: n
   await new Promise<void>((res) => {
     const tick = () => {
       const el = Math.max(0, (performance.now() - t0) / 1000)
-      renderVideoFrame(cv, d, A, Math.min(el, VIDEO_SECONDS))
-      onProgress?.(Math.min(1, el / VIDEO_SECONDS))
-      if (el < VIDEO_SECONDS) requestAnimationFrame(tick); else res()
+      draw(cv, Math.min(el, seconds))
+      onProgress?.(Math.min(1, el / seconds))
+      if (el < seconds) requestAnimationFrame(tick); else res()
     }
     tick()
   })
@@ -527,3 +539,10 @@ export async function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: n
   const raw = new Blob(chunks, { type: mime.split(';')[0] })
   return { blob: await fixMp4Duration(raw), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', audio: audioTracks.length > 0 }
 }
+
+export function recordVideo(d: CreativeData, A: Assets, onProgress?: (p: number) => void) {
+  return recordFrames((cv, t) => renderVideoFrame(cv, d, A, t), VIDEO_SECONDS, 'match', onProgress)
+}
+
+/** Drawing kit shared with the Win Posters renderer (src/lib/creative/winRender.ts). */
+export const kit = { stadium, crest, logoBadge, chip, fit, rr, spaced, seg, ease, lerp, rng, sprite, imgId, bgFor, contain, NAVY, MID, GREEN, WHITE, STEEL, FONT }
