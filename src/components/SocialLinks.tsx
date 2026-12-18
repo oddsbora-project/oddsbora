@@ -6,7 +6,7 @@ export interface Social { key: 'whatsapp' | 'facebook' | 'x' | 'youtube'; name: 
 
 export const SOCIALS: Social[] = [
   {
-    key: 'whatsapp', name: 'WhatsApp Channel', handle: 'OddsBora Channel', color: '#25D366', cta: 'Join our WhatsApp Channel',
+    key: 'whatsapp', name: 'WhatsApp Channel', handle: 'OddsBora Channel', color: '#25D366', cta: 'Follow our WhatsApp Channel',
     url: 'https://whatsapp.com/channel/0029Vb98u8m11ulUK60wOz2y',
     path: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z',
   },
@@ -27,7 +27,6 @@ export const SOCIALS: Social[] = [
   },
 ]
 
-const by = (k: Social['key']) => SOCIALS.find((s) => s.key === k) as Social
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
 
 function Glyph({ s, size }: { s: Social; size: number }) {
@@ -50,41 +49,23 @@ export function SocialRow({ size = 40, onDark = false, label, className = '' }: 
   )
 }
 
-/**
- * Follow card: WhatsApp Channel as the main action (free daily picks reach people fastest there),
- * then Facebook, X and YouTube. `tone="dark"` for dark pages, `tone="light"` for white cards.
- */
-export function FollowCard({ tone = 'dark', title = 'Follow OddsBora', sub = 'Free daily analysis, results and updates, where you already are.', className = '' }: { tone?: 'dark' | 'light'; title?: string; sub?: string; className?: string }) {
-  const wa = by('whatsapp')
-  const dark = tone === 'dark'
+/** Quiet, flat "Follow" list for the Account page: four plain rows, no call-to-action styling. */
+export function FollowList({ className = '' }: { className?: string }) {
+  const label: Record<Social['key'], string> = { whatsapp: 'Follow WhatsApp Channel', facebook: 'Follow on Facebook', x: 'Follow on X', youtube: 'Subscribe on YouTube' }
   return (
-    <section className={`relative overflow-hidden rounded-2xl p-4 ${dark ? 'bg-gradient-to-br from-[#0a2036] to-[#06121f] text-white shadow-md' : 'border border-black/10 bg-white text-navy-950 shadow-sm'} ${className}`} aria-label="OddsBora on social media">
-      {dark && <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-[#25D366]/20 blur-[50px]" />}
-      <div className="relative">
-        <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${dark ? 'text-emerald-300' : 'text-emerald-600'}`}>Community</p>
-        <h3 className="font-display text-lg font-bold leading-tight">{title}</h3>
-        <p className={`mt-0.5 text-xs ${dark ? 'text-white/60' : 'text-slate-500'}`}>{sub}</p>
-
-        <a href={wa.url} {...ext} className="mt-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-white shadow-[0_8px_20px_-8px_rgba(37,211,102,.7)] transition duration-200 hover:-translate-y-0.5 active:scale-[.99]" style={{ backgroundColor: wa.color }}>
-          <Glyph s={wa} size={26} />
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block text-sm font-bold">{wa.cta}</span>
-            <span className="block text-[11px] font-medium text-white/85">Picks and results, straight to your phone</span>
-          </span>
-          <span aria-hidden className="text-lg font-bold">›</span>
-        </a>
-
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {SOCIALS.filter((s) => s.key !== 'whatsapp').map((s) => (
-            <a key={s.key} href={s.url} {...ext} aria-label={`OddsBora on ${s.name}`}
-              className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-center transition duration-200 hover:-translate-y-0.5 active:scale-95 ${dark ? 'border-white/10 bg-white/[.06] hover:bg-white/10' : 'border-black/10 bg-slate-50 hover:bg-white'}`}>
-              <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-white ${dark && s.key === 'x' ? 'ring-1 ring-white/30' : ''}`} style={{ backgroundColor: s.color }}><Glyph s={s} size={16} /></span>
-              <span className="text-[11px] font-semibold leading-none">{s.name}</span>
-              <span className={`text-[9.5px] leading-none ${dark ? 'text-white/45' : 'text-slate-400'}`}>{s.key === 'facebook' ? 'Follow' : s.key === 'youtube' ? 'Subscribe' : s.handle}</span>
+    <section className={`rounded-2xl border border-black/10 bg-white p-4 shadow-sm ${className}`} aria-label="OddsBora on social media">
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Follow OddsBora</p>
+      <ul className="mt-2 divide-y divide-black/5">
+        {SOCIALS.map((s) => (
+          <li key={s.key}>
+            <a href={s.url} {...ext} className="flex items-center gap-3 py-2.5 text-sm font-medium text-navy-950 transition hover:text-emerald-700">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: s.color }}><Glyph s={s} size={14} /></span>
+              <span className="flex-1">{label[s.key]}</span>
+              <span aria-hidden className="text-slate-300">›</span>
             </a>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
