@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
-import { FollowCard } from '@/components/SocialLinks'
+import { SocialRow } from '@/components/SocialLinks'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -655,7 +655,7 @@ export default function Markets() {
         </div>
       )}
 
-      <FollowCard className="mt-8" title="Get the free picks first" sub="Follow OddsBora for daily free analysis and verified results." />
+      <SocialRow size={34} label="Follow us" className="mt-8 justify-center" />
 
       <div className="mt-4 rounded-2xl bg-black/[0.03] border border-black/5 p-4">
         <h3 className="font-display font-bold text-navy-950 text-sm mb-1">How these are made</h3>
