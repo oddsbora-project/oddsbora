@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Clock, Eye, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Clock, MessageCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import YouTubePlayer from '@/components/YouTubePlayer'
 import { ARTICLE_COLS, type Article, type Source, articlePath, fmtDate, useCategories, viewerSession } from '@/lib/news'
-import { ArticleBody, CatPill, Comments, LikeButton, NewsCard, ShareBar, SourceList, Thumb } from '@/components/news/NewsParts'
+import { ArticleBody, Comments, LikeButton, NewsCard, ShareBar, SourceList, Thumb } from '@/components/news/NewsParts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -95,16 +95,16 @@ export default function NewsDetail() {
     <article className="mx-auto max-w-3xl px-4 py-6 md:py-10">
       {a.status !== 'PUBLISHED' && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">Admin preview. This story is {a.status.toLowerCase().replace(/_/g, ' ')} and is not visible to readers.</p>}
       <Link to="/news" className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-navy-950"><ArrowLeft size={14} /> All news</Link>
-      <div className="flex flex-wrap items-center gap-2"><CatPill name={cat?.name} />{a.competition && <span className="text-xs font-semibold text-slate-500">{a.competition}</span>}</div>
-      <h1 className="mt-3 border-l-4 border-signal-green pl-4 font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy-950 md:text-5xl">{a.headline || 'Untitled draft'}</h1>
-      {a.subtitle && <p className="mt-4 text-lg leading-snug text-slate-600 md:text-xl">{a.subtitle}</p>}
+      <div className="h-1 w-14 bg-signal-green" />
+      <p className="mt-3 text-[11px] font-extrabold uppercase tracking-[0.18em] text-emerald-700">{cat?.name}{a.competition ? <span className="text-slate-400"> &nbsp;/&nbsp; {a.competition}</span> : null}</p>
+      <h1 className="mt-2 font-serif text-[32px] font-extrabold leading-[1.08] tracking-[-0.02em] text-navy-950 md:text-[52px] md:leading-[1.05]">{a.headline || 'Untitled draft'}</h1>
+      {a.subtitle && <p className="mt-4 font-serif text-[19px] leading-[1.4] text-slate-600 md:text-[23px]">{a.subtitle}</p>}
 
-      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-black/10 py-3 text-xs text-slate-500">
-        <span className="font-bold text-navy-950">{a.author_name || 'OddsBora Editorial'}</span>
-        {a.published_at && <span>Published {fmtDate(a.published_at)}</span>}
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 border-y-2 border-navy-950 py-3 text-[12px] text-slate-500">
+        <span className="font-extrabold uppercase tracking-wider text-navy-950">By {a.author_name || 'OddsBora Sports Desk'}</span>
+        {a.published_at && <span>{fmtDate(a.published_at)}</span>}
         {updated && <span>Updated {fmtDate(a.last_material_update_at)}</span>}
         <span className="flex items-center gap-1"><Clock size={12} />{a.reading_time} min read</span>
-        <span className="flex items-center gap-1"><Eye size={12} />{a.view_count.toLocaleString()} views</span>
         <a href="#comments" className="flex items-center gap-1 hover:text-navy-950"><MessageCircle size={12} />{a.comment_count}</a>
       </div>
 
@@ -118,7 +118,7 @@ export default function NewsDetail() {
           </div>
         ) : a.featured_image_url ? (
           <figure>
-            <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-2xl object-cover" />
+            <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-xl object-cover" />
             {(a.image_caption || a.image_credit) && <figcaption className="mt-2 text-xs text-slate-500">{a.image_caption}{a.image_caption && a.image_credit ? ' · ' : ''}{a.image_credit && <span>Photo: {a.image_credit}</span>}</figcaption>}
           </figure>
         ) : <Thumb a={a} className="aspect-video rounded-2xl" />}
@@ -138,7 +138,7 @@ export default function NewsDetail() {
 
       {related.length > 0 && (
         <section className="mt-14">
-          <h2 className="mb-4 font-display text-xl font-extrabold text-navy-950">Related stories</h2>
+          <h2 className="mb-4 border-t-2 border-navy-950 pt-3 font-serif text-2xl font-extrabold text-navy-950">More from the newsroom</h2>
           <div className="grid gap-4 sm:grid-cols-3">{related.map((r) => <NewsCard key={r.id} a={r} cat={cat} />)}</div>
         </section>
       )}
