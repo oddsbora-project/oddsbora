@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import MobileMenu from './MobileMenu'
 import AppMobileMenu from './AppMobileMenu'
@@ -10,20 +10,25 @@ import { useRole } from '@/lib/useRole'
 import { usePresenceBeacon } from '@/lib/live'
 import { SocialRow } from '@/components/SocialLinks'
 import { useSeo } from '@/lib/useSeo'
-import { FestiveLights, MotionToggle } from '@/components/Festive'
+import { useSeason } from '@/lib/season'
+
+// Loaded only while the Christmas period is active, so it costs nothing the rest of the year.
+const FestiveExperience = lazy(() => import('@/components/festive/FestiveExperience'))
 
 // One shell for the whole site. Signed-out visitors and signed-in members see the same
 // header, tabs and pages; only the account links and the menu change.
 export default function Layout() {
   useSeo()
+  const { active: festive } = useSeason()
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, signOut } = useAuth()
   const { isAdmin } = useRole()
   usePresenceBeacon()
 
   return (
-    <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
-      <FestiveLights />
+    <>
+    {festive && <Suspense fallback={null}><FestiveExperience /></Suspense>}
+    <div className={`min-h-screen flex flex-col pb-16 md:pb-0 ${festive ? 'relative z-[1]' : 'bg-white'}`}>
       <header className="sticky top-0 z-40 pt-3 px-3">
         <div className="nav-pill-light header-logo-in">
           <Link to="/" className="flex items-center">
@@ -66,7 +71,6 @@ export default function Layout() {
         OddsBora is a sports analytics platform, not a bookmaker. It does not guarantee outcomes or profits.
         <span className="mb-2 block"><Link to="/about" className="hover:text-navy-950 transition">About</Link> · <Link to="/methodology" className="hover:text-navy-950 transition">Methodology</Link> · <Link to="/editorial-policy" className="hover:text-navy-950 transition">Editorial policy</Link></span>
         18+ only. <Link to="/responsible-use" className="underline hover:text-navy-950 transition">Responsible use</Link>
-        <MotionToggle className="mt-2 block w-full" />
       </footer>
 
       <PublicBottomNav onMenuClick={() => setMenuOpen(true)} />
@@ -74,5 +78,6 @@ export default function Layout() {
         ? <AppMobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
         : <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />}
     </div>
+    </>
   )
 }
