@@ -9,6 +9,7 @@ import {
 import { useRole } from '@/lib/useRole'
 import { USAGE_EVENT, durationLabel, useMySubscription, usePlans } from '@/lib/subscription'
 import { SocialRow } from '@/components/SocialLinks'
+import { FestiveAccent, FestiveNote } from '@/components/Festive'
 import { getCookieConsent, DATE_PREF_STORAGE_KEY } from '@/components/CookieConsentBanner'
 
 const TZ = 'Africa/Nairobi'
@@ -520,7 +521,7 @@ export default function Markets() {
             {hot && <div className="pointer-events-none absolute -bottom-14 left-4 h-24 w-44 rounded-full bg-orange-500/25 blur-[48px]" style={{ animation: 'mk-breathe 3.6s ease-in-out infinite' }} />}
 
             <div className="relative flex items-center justify-between gap-2">
-              <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-300"><Sparkles size={11} /> Intelligence centre</p>
+              <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-300"><Sparkles size={11} /> Intelligence centre <FestiveAccent /></p>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300"><ShieldCheck size={10} /> Verified record</span>
             </div>
             <h1 className="relative mt-1.5 font-display text-[16px] font-bold leading-tight tracking-tight text-white sm:text-xl" style={{ textWrap: 'balance' } as CSSProperties}>Clearer insights. One match at a time.</h1>
@@ -633,6 +634,7 @@ export default function Markets() {
           <p className="text-slate-500 text-sm max-w-sm mx-auto mt-1">
             {day > PUBLISH_END ? 'We publish today and the next two days.' : isArchive ? 'Nothing was published for this date.' : 'We publish only when the research supports it, so some days have few or none.'}
           </p>
+          <FestiveNote />
         </div>
       ) : (
         <div className="space-y-3">
