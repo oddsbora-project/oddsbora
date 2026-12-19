@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
-import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut, Search, Wallet, Image, Newspaper, Trophy } from 'lucide-react'
+import { Palette, Check, LayoutDashboard, CalendarClock, LineChart, Target, Users, ScrollText, Lightbulb, Radar, Crown, BadgeCheck, Flag, ArrowLeft, LogOut, Search, Wallet, Image, Newspaper, Trophy, Sparkles } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 const ADMIN_NAV = [
@@ -19,6 +19,7 @@ const ADMIN_NAV = [
   { to: '/admin/predictions', label: 'Predictions', icon: Target },
   { to: '/admin/members', label: 'Memberships', icon: BadgeCheck },
   { to: '/admin/users', label: 'Users', icon: Users },
+  { to: '/admin/seasonal', label: 'Seasonal', icon: Sparkles },
   { to: '/admin/audit', label: 'Audit Logs', icon: ScrollText },
 ]
 
