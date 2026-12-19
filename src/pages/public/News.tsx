@@ -68,10 +68,13 @@ export default function News() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:py-10">
-      <header className="mb-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">OddsBora Newsroom</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">Sports news, checked before it is published</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-500">Football, basketball, rugby and more. Every story lists its sources and is reviewed by our editors.</p>
+      <header className="mb-6 border-b-4 border-double border-navy-950 pb-4">
+        <div className="flex items-center justify-between gap-3 border-b border-black/10 pb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500">
+          <span className="text-emerald-700">The OddsBora Newsroom</span>
+          <span>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+        </div>
+        <h1 className="mt-3 font-serif text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em] text-navy-950 md:text-5xl">Sports news, checked before it is published</h1>
+        <p className="mt-2 max-w-2xl font-serif text-[16px] leading-snug text-slate-600">Football, basketball, rugby and more. Every story lists its sources and is reviewed by our editors.</p>
         <SocialRow size={32} label="Follow" className="mt-3" />
       </header>
 
@@ -112,8 +115,8 @@ export default function News() {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-5 md:p-8">
                   <CatPill name={catById.get(featured.category_id ?? '')?.name} dark />
-                  <h2 className="mt-3 font-display text-2xl font-extrabold leading-tight text-white md:text-4xl">{featured.headline}</h2>
-                  {featured.excerpt && <p className="mt-2 line-clamp-2 max-w-2xl text-sm text-white/80">{featured.excerpt}</p>}
+                  <h2 className="mt-3 font-serif text-[28px] font-extrabold leading-[1.08] tracking-[-0.015em] text-white md:text-[44px]">{featured.headline}</h2>
+                  {featured.excerpt && <p className="mt-2 line-clamp-2 max-w-2xl font-serif text-[16px] leading-snug text-white/85">{featured.excerpt}</p>}
                   <div className="mt-3"><Meta a={featured} dark /></div>
                 </div>
               </Link>
@@ -143,12 +146,12 @@ export default function News() {
 function MiniList({ title, icon, list }: { title: string; icon: React.ReactNode; list: Article[] }) {
   return (
     <section>
-      <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-extrabold text-navy-950">{icon}{title}</h2>
+      <h2 className="mb-3 flex items-center gap-2 border-t-2 border-navy-950 pt-2 font-serif text-xl font-extrabold text-navy-950">{icon}{title}</h2>
       <ol className="space-y-3">
         {list.map((a, i) => (
           <li key={a.id}><Link to={articlePath(a)} className="group flex gap-3">
-            <span className="font-display text-2xl font-extrabold text-slate-200">{i + 1}</span>
-            <span className="min-w-0"><span className="line-clamp-3 text-sm font-bold leading-snug text-navy-950 group-hover:text-emerald-700">{a.headline}</span>
+            <span className="font-serif text-3xl font-extrabold text-slate-200">{i + 1}</span>
+            <span className="min-w-0"><span className="line-clamp-3 font-serif text-[16px] font-bold leading-snug text-navy-950 group-hover:text-emerald-700">{a.headline}</span>
               <span className="mt-1 block"><Meta a={a} /></span></span>
           </Link></li>
         ))}
