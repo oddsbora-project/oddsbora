@@ -4,7 +4,7 @@ import { Flame, Newspaper, Search, TrendingUp, Video } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { ARTICLE_COLS, type Article, articlePath, useCategories } from '@/lib/news'
 import { SocialRow } from '@/components/SocialLinks'
-import { CatPill, Meta, NewsCard, Thumb } from '@/components/news/NewsParts'
+import { Meta, NewsCard } from '@/components/news/NewsParts'
 
 const PAGE = 12
 
@@ -110,16 +110,7 @@ export default function News() {
         <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
           <div>
             {featured && (
-              <Link to={articlePath(featured)} className="group relative mb-6 block overflow-hidden rounded-3xl bg-navy-950">
-                <Thumb a={featured} eager className="aspect-[4/3] w-full sm:aspect-[16/9]" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-5 md:p-8">
-                  <CatPill name={catById.get(featured.category_id ?? '')?.name} dark />
-                  <h2 className="mt-3 font-serif text-[28px] font-extrabold leading-[1.08] tracking-[-0.015em] text-white md:text-[44px]">{featured.headline}</h2>
-                  {featured.excerpt && <p className="mt-2 line-clamp-2 max-w-2xl font-serif text-[16px] leading-snug text-white/85">{featured.excerpt}</p>}
-                  <div className="mt-3"><Meta a={featured} dark /></div>
-                </div>
-              </Link>
+              <div className="mb-6"><NewsCard a={featured} cat={catById.get(featured.category_id ?? '')} featured eager /></div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">{rest.map((a) => <NewsCard key={a.id} a={a} cat={catById.get(a.category_id ?? '')} />)}</div>
             {more && <div className="mt-6 text-center"><button onClick={loadMore} className="rounded-full border border-black/15 bg-white px-6 py-2.5 text-sm font-bold text-navy-950 hover:bg-black/5">Load more</button></div>}
