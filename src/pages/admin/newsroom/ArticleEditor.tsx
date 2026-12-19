@@ -146,7 +146,7 @@ export default function ArticleEditor() {
           <Field label="Photo credit / source"><input className={inp} maxLength={150} value={d.image_credit} onChange={(e) => upd('image_credit', e.target.value)} /></Field>
         </div>
         <button className={btnGhost} onClick={() => setStudio((s) => !s)}>{studio ? 'Close Image Studio' : d.featured_image_url ? 'Replace image' : 'Add image'}</button>
-        {studio && <ImageStudio articleId={id} onSaved={(r) => { setD((x) => ({ ...x, featured_image_url: r.url, image_focal_x: 50, image_focal_y: 50 })); setDirty(true); setStudio(false) }} />}
+        {studio && <ImageStudio articleId={id} onSaved={(r) => { setD((x) => (x ? { ...x, featured_image_url: r.url, image_focal_x: 50, image_focal_y: 50 } : x)); setDirty(true); setStudio(false) }} />}
       </section>
 
       <SeoPanel d={d} set={setSeo} articleId={id} savedSlug={a.slug} wasPublished={!!a.published_at} categoryName={cats.find((c) => c.id === d.category_id)?.name ?? ''}
