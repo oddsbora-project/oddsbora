@@ -13,10 +13,11 @@ export interface Article {
   is_featured: boolean; is_trending: boolean; reading_time: number; seo_title: string | null; seo_description: string | null
   seo_keyword: string | null; seo_related: string[]; seo_intent: string | null; og_title: string | null; og_description: string | null; og_image_url: string | null
   noindex: boolean; image_caption: string | null; image_credit: string | null
+  image_focal_x?: number; image_focal_y?: number
 }
 export interface Source { id: string; publisher: string | null; source_title: string | null; source_url: string; published_at: string | null }
 
-export const ARTICLE_COLS = 'id, slug, headline, subtitle, excerpt, content, category_id, competition, author_name, status, workflow, featured_image_url, featured_image_alt, media_type, video_url, youtube_video_id, tags, published_at, scheduled_at, created_at, updated_at, last_material_update_at, view_count, unique_readers, like_count, comment_count, is_featured, is_trending, reading_time, seo_title, seo_description, seo_keyword, seo_related, seo_intent, og_title, og_description, og_image_url, noindex, image_caption, image_credit'
+export const ARTICLE_COLS = 'id, slug, headline, subtitle, excerpt, content, category_id, competition, author_name, status, workflow, featured_image_url, featured_image_alt, media_type, video_url, youtube_video_id, tags, published_at, scheduled_at, created_at, updated_at, last_material_update_at, view_count, unique_readers, like_count, comment_count, is_featured, is_trending, reading_time, seo_title, seo_description, seo_keyword, seo_related, seo_intent, og_title, og_description, og_image_url, noindex, image_caption, image_credit, image_focal_x, image_focal_y'
 
 const TZ = 'Africa/Nairobi'
 export const fmtDate = (iso?: string | null) => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso)) : ''
