@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/lib/auth-context'
+import { SeasonProvider } from '@/lib/season'
 import Layout from '@/components/Layout'
 import GuestRoute from '@/components/GuestRoute'
 import RedirectHome from '@/components/RedirectHome'
@@ -48,9 +49,11 @@ import OddsFinder from '@/pages/admin/OddsFinder'
 import Subscriptions from '@/pages/admin/Subscriptions'
 import AdminMembers from '@/pages/admin/Members'
 import AdminAudit from '@/pages/admin/Audit'
+import AdminSeasonal from '@/pages/admin/Seasonal'
 
 export default function App() {
   return (
+    <SeasonProvider>
     <AuthProvider>
       <CookieConsentBanner />
       <Routes>
@@ -114,10 +117,12 @@ export default function App() {
               <Route path="admin/predictions" element={<AdminPredictions />} />
               <Route path="admin/users" element={<AdminUsers />} />
               <Route path="admin/audit" element={<AdminAudit />} />
+              <Route path="admin/seasonal" element={<AdminSeasonal />} />
             </Route>
           </Route>
         </Route>
       </Routes>
     </AuthProvider>
+    </SeasonProvider>
   )
 }
