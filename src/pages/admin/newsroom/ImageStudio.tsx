@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
-import { type Crop, DEFAULT_WM, type Rights, type WmConfig, type WmPosition, loadImageFromUrl, renderStudio, saveStudioImage } from './imageStudio'
+import { ASPECTS, type Aspect, type Crop, DEFAULT_WM, type Rights, type WmConfig, type WmPosition, loadImageFromUrl, renderStudio, saveStudioImage } from './imageStudio'
 
 const POS: { v: WmPosition; l: string }[] = [
   { v: 'bottom-bar', l: 'Bottom band' }, { v: 'bottom-right', l: 'Bottom right' }, { v: 'bottom-left', l: 'Bottom left' }, { v: 'top-right', l: 'Top right' }, { v: 'center', l: 'Centre' },
@@ -16,6 +16,7 @@ export default function ImageStudio({ articleId, initialWm, onSaved }: { article
   const [file, setFile] = useState<File | null>(null)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [crop, setCrop] = useState<Crop>({ zoom: 1, x: 0, y: 0 })
+  const [aspect, setAspect] = useState<Aspect>('16:9')
   const [wm, setWm] = useState<WmConfig>({ ...DEFAULT_WM, ...initialWm, text: initialWm?.text ?? DEFAULT_WM.text })
   const [rights, setRights] = useState<Rights>({ creator: '', source_url: '', source_platform: '', permission_status: 'unverified', attribution: '' })
   const [busy, setBusy] = useState(false)
@@ -23,7 +24,7 @@ export default function ImageStudio({ articleId, initialWm, onSaved }: { article
   const cv = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => { if (initialWm) setWm((w) => ({ ...w, ...initialWm })) }, [initialWm?.position, initialWm?.style]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (img && cv.current) renderStudio(cv.current, img, crop, wm, 800).catch(() => undefined) }, [img, crop, wm])
+  useEffect(() => { if (img && cv.current) renderStudio(cv.current, img, crop, wm, 800, ASPECTS[aspect]).catch(() => undefined) }, [img, crop, wm, aspect])
 
   async function pick(f: File | null) {
     setMsg(null); setFile(f); setImg(null)
@@ -38,7 +39,7 @@ export default function ImageStudio({ articleId, initialWm, onSaved }: { article
     if (rights.permission_status === 'unverified') { setMsg('Set the rights status. Unverified images cannot be used on a published story. Choose the option that matches your permission.'); return }
     if (!rights.creator.trim() && rights.permission_status !== 'owned') { setMsg('Add the creator or source name for this image.'); return }
     setBusy(true); setMsg(null)
-    try { const r = await saveStudioImage({ file, img, crop, wm, rights, articleId, userId: user?.id ?? null }); setMsg('Saved. Original stored privately, processed copy attached.'); onSaved(r) }
+    try { const r = await saveStudioImage({ file, img, crop, wm, rights, articleId, userId: user?.id ?? null, aspect }); setMsg('Saved. Original stored privately, processed copy attached.'); onSaved(r) }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Save failed') }
     setBusy(false)
   }
@@ -54,6 +55,12 @@ export default function ImageStudio({ articleId, initialWm, onSaved }: { article
       {img && (
         <>
           <canvas ref={cv} className="w-full rounded-lg border border-slate-200" />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold text-slate-600">Shape
+              <select className={inp} value={aspect} onChange={(e) => { setAspect(e.target.value as Aspect); setCrop({ zoom: 1, x: 0, y: 0 }) }}><option value="16:9">16:9 (standard, recommended)</option><option value="4:3">4:3</option><option value="1:1">Square 1:1</option></select></label>
+            <button type="button" onClick={() => setCrop({ zoom: 1, x: 0, y: 0 })} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reset crop</button>
+            <p className="text-[11px] text-slate-500">News cards always show a 16:9 window. A 4:3 or square image is shown using the focus point you set after saving.</p>
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-xs font-semibold text-slate-600">Zoom<input type="range" min={1} max={3} step={0.05} value={crop.zoom} onChange={(e) => setCrop({ ...crop, zoom: +e.target.value })} className="w-full" /></label>
             <label className="text-xs font-semibold text-slate-600">Move left / right<input type="range" min={-1} max={1} step={0.05} value={crop.x} onChange={(e) => setCrop({ ...crop, x: +e.target.value })} className="w-full" /></label>
