@@ -1,5 +1,4 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import { AppLoading } from '@/components/Festive'
 import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 
@@ -11,7 +10,7 @@ export default function RedirectHome() {
   const location = useLocation()
 
   if (loading || (user && !ready)) {
-    return <AppLoading />
+    return <div className="min-h-[50vh] flex items-center justify-center text-navy-950/40 font-mono text-sm">Loading OddsBora…</div>
   }
   if (!user) return <Navigate to="/login" replace />
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
