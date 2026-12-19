@@ -1,25 +1,49 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, Eye, Heart, MessageCircle, Play, Share2, Link2, Flag, Send, Trash2, Pencil, Newspaper } from 'lucide-react'
+import { Clock, Eye, Heart, MessageCircle, Play, Share2, Link2, Flag, Send, Trash2, Pencil } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { type Article, type Category, articlePath, cardImage, compact, fmtDate, parseContent, shareLinks, timeAgo } from '@/lib/news'
 
-export function Thumb({ a, className = '', eager = false }: { a: Pick<Article, 'featured_image_url' | 'featured_image_alt' | 'headline' | 'media_type'>; className?: string; eager?: boolean }) {
+/** OddsBora's own default cover, used when a story has no verified image. Same 16:9 box as a real photo, never an empty dark panel. */
+function DefaultCover({ label }: { label?: string }) {
+  return (
+    <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" role="img" aria-label="OddsBora" className="absolute inset-0 h-full w-full">
+      <defs>
+        <linearGradient id="ob-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0b1220" /><stop offset="0.6" stopColor="#0f1d33" /><stop offset="1" stopColor="#0c3b2e" /></linearGradient>
+        <radialGradient id="ob-glow" cx="0.82" cy="0.18" r="0.6"><stop offset="0" stopColor="#22c55e" stopOpacity="0.28" /><stop offset="1" stopColor="#22c55e" stopOpacity="0" /></radialGradient>
+      </defs>
+      <rect width="1280" height="720" fill="url(#ob-bg)" /><rect width="1280" height="720" fill="url(#ob-glow)" />
+      <g fill="none" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="3"><rect x="90" y="70" width="1100" height="580" rx="6" /><line x1="640" y1="70" x2="640" y2="650" /><circle cx="640" cy="360" r="110" /><rect x="90" y="215" width="170" height="290" /><rect x="1020" y="215" width="170" height="290" /></g>
+      <g transform="translate(640 330)" textAnchor="middle">
+        <rect x="-44" y="-96" width="88" height="88" rx="22" fill="#22c55e" fillOpacity="0.16" stroke="#22c55e" strokeOpacity="0.5" strokeWidth="3" />
+        <path d="M-26 -52 H-12 L-4 -76 L8 -30 L16 -52 H26" fill="none" stroke="#22c55e" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <text y="62" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" fontWeight="800" fontSize="64" fill="#ffffff">Odds <tspan fill="#22c55e">Bora</tspan></text>
+        <text y="108" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" fontWeight="600" fontSize="22" letterSpacing="6" fill="#67e8f9" fillOpacity="0.85">{(label || 'AI SPORTS INTELLIGENCE').toUpperCase()}</text>
+      </g>
+    </svg>
+  )
+}
+
+export function Thumb({ a, className = '', eager = false, label, sizes }: { a: Pick<Article, 'featured_image_url' | 'featured_image_alt' | 'headline' | 'media_type'> & { image_focal_x?: number; image_focal_y?: number }; className?: string; eager?: boolean; label?: string; sizes?: string }) {
   const [bad, setBad] = useState(false)
   const src = cardImage(a.featured_image_url)
+  const m = a.featured_image_url?.match(/^(.*)-1600\.jpg(\?.*)?$/)
+  const srcSet = m ? [400, 800, 1600].map((w) => `${m[1]}-${w}.jpg${m[2] ?? ''} ${w}w`).join(', ') : undefined
+  const video = a.media_type === 'youtube' || a.media_type === 'video'
   if (!src || bad) {
     return (
-      <div className={`relative flex items-center justify-center bg-gradient-to-br from-navy-950 via-navy-800 to-emerald-900 ${className}`}>
-        <Newspaper size={28} className="text-signal-green/60" />
-        {(a.media_type === 'youtube' || a.media_type === 'video') && <PlayBadge />}
+      <div className={`relative overflow-hidden bg-navy-950 ${className}`}>
+        <DefaultCover label={label} />
+        {video && <PlayBadge />}
       </div>
     )
   }
   return (
     <div className={`relative overflow-hidden bg-slate-100 ${className}`}>
-      <img src={src} alt={a.featured_image_alt || a.headline} loading={eager ? 'eager' : 'lazy'} onError={() => setBad(true)} className="h-full w-full object-cover" />
-      {(a.media_type === 'youtube' || a.media_type === 'video') && <PlayBadge />}
+      <img src={src} srcSet={srcSet} sizes={srcSet ? sizes ?? '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw' : undefined} alt={a.featured_image_alt || a.headline} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBad(true)}
+        style={{ objectPosition: `${a.image_focal_x ?? 50}% ${a.image_focal_y ?? 50}%` }} className="h-full w-full object-cover" />
+      {video && <PlayBadge />}
     </div>
   )
 }
@@ -41,18 +65,22 @@ export function Meta({ a, dark = false }: { a: Article; dark?: boolean }) {
   )
 }
 
-export function NewsCard({ a, cat }: { a: Article; cat?: Category }) {
-  return (
-    <Link to={articlePath(a)} className="group block overflow-hidden rounded-2xl border border-black/10 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <Thumb a={a} className="aspect-[16/9]" />
-      <div className="p-4">
+/** The one news card used everywhere: cover image on top, text underneath, nothing laid over the photo.
+ *  `featured` only makes the type larger. `preview` renders the identical card without a link, for the admin preview. */
+export function NewsCard({ a, cat, featured = false, eager = false, preview = false }: { a: Article; cat?: Category; featured?: boolean; eager?: boolean; preview?: boolean }) {
+  const body = (
+    <>
+      <Thumb a={a} eager={eager} label={cat?.name} sizes={featured ? '(min-width: 1024px) 768px, 100vw' : undefined} className="aspect-[16/9] w-full" />
+      <div className={featured ? 'p-5 md:p-6' : 'p-4'}>
         <div className="flex items-center gap-2"><CatPill name={cat?.name} />{a.competition && <span className="truncate text-[11px] font-medium text-slate-400">{a.competition}</span>}</div>
-        <h3 className="mt-2 line-clamp-3 font-serif text-[19px] font-bold leading-[1.22] tracking-[-0.005em] text-navy-950 group-hover:text-emerald-700">{a.headline}</h3>
-        {a.excerpt && <p className="mt-1.5 line-clamp-2 font-serif text-[15px] leading-snug text-slate-500">{a.excerpt}</p>}
+        <h3 className={`mt-2 font-serif font-bold tracking-[-0.005em] text-navy-950 group-hover:text-emerald-700 ${featured ? 'line-clamp-4 text-[26px] leading-[1.12] md:text-[34px]' : 'line-clamp-3 text-[19px] leading-[1.22]'}`}>{a.headline}</h3>
+        {a.excerpt && <p className={`mt-1.5 font-serif leading-snug text-slate-500 ${featured ? 'line-clamp-3 text-[17px]' : 'line-clamp-2 text-[15px]'}`}>{a.excerpt}</p>}
         <div className="mt-3"><Meta a={a} /></div>
       </div>
-    </Link>
+    </>
   )
+  const cls = 'group block overflow-hidden rounded-2xl border border-black/10 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md'
+  return preview ? <div className={cls}>{body}</div> : <Link to={articlePath(a)} className={cls}>{body}</Link>
 }
 
 /** Turns [anchor](/internal-path) into a router link. Only paths on this site (start with a single /) are linked. */
