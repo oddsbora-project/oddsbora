@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { Radar, Send, Hourglass, ListChecks, Activity, Flag, ArrowRight, Users, TrendingUp } from 'lucide-react'
+import { Radar, Send, Hourglass, ListChecks, Activity, Flag, ArrowRight, Users, TrendingUp, Banknote } from 'lucide-react'
 
 interface Status { providers: { provider: string; status: string; last_success_at: string | null }[]; counts: { published: number; awaiting_approval: number; processing: number; failed: number } }
 interface Usage { model_calls_24h: number; model_limit: number; errors_24h: number; rate_limited_24h: number }
@@ -43,6 +43,8 @@ function Stat({ icon, label, value, tone, to, pulse }: { icon: React.ReactNode; 
 }
 
 export default function AdminOverview() {
+  const [isSuper, setIsSuper] = useState(false)
+  useEffect(() => { supabase.rpc('is_super_admin').then(({ data }) => setIsSuper(data === true)) }, [])   // only shows the button; the server enforces access
   const [status, setStatus] = useState<Status | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
   const [beat, setBeat] = useState<Heartbeat | null>(null)
@@ -86,7 +88,10 @@ export default function AdminOverview() {
           <h1 className="font-display text-2xl font-bold text-slate-900">Overview</h1>
           <p className="text-sm text-slate-500">Everything that is happening on the platform, live.</p>
         </div>
-        <Link to="/admin/desk" className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-[#fff] shadow-sm transition hover:bg-slate-800"><Radar size={15} className="keep text-emerald-400" /> <span className="text-[#fff]">Open Analysis Desk</span> <ArrowRight size={14} /></Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {isSuper && <Link to="/admin/withdrawals" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-[#fff] shadow-sm transition hover:bg-emerald-700"><Banknote size={15} className="keep" /> <span className="text-[#fff]">Withdraw</span></Link>}
+          <Link to="/admin/desk" className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-[#fff] shadow-sm transition hover:bg-slate-800"><Radar size={15} className="keep text-emerald-400" /> <span className="text-[#fff]">Open Analysis Desk</span> <ArrowRight size={14} /></Link>
+        </div>
       </div>
 
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
