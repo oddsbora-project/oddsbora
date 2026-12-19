@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:seo": "node --experimental-strip-types worker/smoke.mjs && node --experimental-strip-types worker/editor.smoke.mjs",
+    "test:season": "node --experimental-strip-types worker/season.smoke.mjs",
     "lint": "eslint ."
   },
   "dependencies": {
