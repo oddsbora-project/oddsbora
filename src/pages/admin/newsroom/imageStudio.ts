@@ -4,6 +4,8 @@ export type WmPosition = 'bottom-bar' | 'bottom-right' | 'bottom-left' | 'top-ri
 export interface WmConfig { style: 'logo' | 'text' | 'none'; text: string; position: WmPosition; opacity: number; size: number; padding: number; backdrop: boolean }
 export interface Crop { zoom: number; x: number; y: number } // x,y in -1..1 pan inside the overflow
 export const DEFAULT_WM: WmConfig = { style: 'logo', text: 'oddsbora.co.ke', position: 'bottom-bar', opacity: 0.9, size: 0.28, padding: 16, backdrop: true }
+export type Aspect = '16:9' | '4:3' | '1:1'
+export const ASPECTS: Record<Aspect, number> = { '16:9': 16 / 9, '4:3': 4 / 3, '1:1': 1 }
 export const OUT_W = 1600
 export const OUT_H = 900
 
@@ -18,8 +20,8 @@ export async function loadLogo(): Promise<HTMLImageElement | null> {
 }
 
 /** Draws the cropped 16:9 image and the watermark on a canvas of the given width. */
-export async function renderStudio(canvas: HTMLCanvasElement, img: HTMLImageElement, crop: Crop, wm: WmConfig, width = OUT_W) {
-  const W = width, H = Math.round(width * 9 / 16)
+export async function renderStudio(canvas: HTMLCanvasElement, img: HTMLImageElement, crop: Crop, wm: WmConfig, width = OUT_W, ratio = 16 / 9) {
+  const W = width, H = Math.round(width / ratio)
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d'); if (!ctx) return
   const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight) * Math.max(1, crop.zoom)
@@ -61,7 +63,8 @@ const toBlob = (c: HTMLCanvasElement, q = 0.86) => new Promise<Blob>((res, rej) 
 export interface Rights { creator: string; source_url: string; source_platform: string; permission_status: string; attribution: string }
 
 /** Uploads original (private) + 3 processed variants (public) and records a news_media row. */
-export async function saveStudioImage(opts: { file: File; img: HTMLImageElement; crop: Crop; wm: WmConfig; rights: Rights; articleId: string | null; userId: string | null }) {
+export async function saveStudioImage(opts: { file: File; img: HTMLImageElement; crop: Crop; wm: WmConfig; rights: Rights; articleId: string | null; userId: string | null; aspect?: Aspect }) {
+  const aspect = opts.aspect ?? '16:9'
   const id = crypto.randomUUID()
   const base = `${new Date().getUTCFullYear()}/${id}`
   const ext = (opts.file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg'
@@ -71,7 +74,7 @@ export async function saveStudioImage(opts: { file: File; img: HTMLImageElement;
   const urls: Record<number, string> = {}
   for (const w of [1600, 800, 400]) {
     const c = document.createElement('canvas')
-    await renderStudio(c, opts.img, opts.crop, opts.wm, w)
+    await renderStudio(c, opts.img, opts.crop, opts.wm, w, ASPECTS[aspect])
     const blob = await toBlob(c)
     const path = `${base}-${w}.jpg`
     const up = await supabase.storage.from('news-media').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })
@@ -82,7 +85,7 @@ export async function saveStudioImage(opts: { file: File; img: HTMLImageElement;
     article_id: opts.articleId, media_type: 'image', original_path: origPath, processed_path: `${base}-1600.jpg`, thumbnail_path: `${base}-400.jpg`,
     processed_url: urls[1600], thumbnail_url: urls[400], source_url: opts.rights.source_url || null, creator: opts.rights.creator || null,
     source_platform: opts.rights.source_platform || null, permission_status: opts.rights.permission_status, attribution: opts.rights.attribution || null,
-    watermark_applied: opts.wm.style !== 'none', watermark_config: opts.wm, processing_status: 'ready', size_bytes: opts.file.size, uploaded_by: opts.userId,
+    watermark_applied: opts.wm.style !== 'none', watermark_config: opts.wm, processing_status: 'ready', crop: opts.crop, aspect, size_bytes: opts.file.size, uploaded_by: opts.userId,
   }).select('id, processed_url').single()
   if (error) throw new Error('Saving media record failed: ' + error.message)
   return { mediaId: data.id as string, url: data.processed_url as string }
