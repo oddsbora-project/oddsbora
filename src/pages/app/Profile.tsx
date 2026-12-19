@@ -6,7 +6,6 @@ import { useAuth } from '@/lib/auth-context'
 import { useRole } from '@/lib/useRole'
 import { useLiveTick, useOnlineCount } from '@/lib/live'
 import { FollowList } from '@/components/SocialLinks'
-import { FestiveAccent, MotionToggle } from '@/components/Festive'
 import SubscriptionStatus from '@/components/SubscriptionStatus'
 import { useMySubscription } from '@/lib/subscription'
 
@@ -205,7 +204,7 @@ export default function Profile() {
             <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => pickAvatar(e.target.files?.[0])} />
           </div>
           <div className="min-w-0">
-            <p className="truncate font-display text-xl font-bold">{a.nickname || a.full_name || 'Member'} <FestiveAccent /></p>
+            <p className="truncate font-display text-xl font-bold">{a.nickname || a.full_name || 'Member'}</p>
             {a.nickname && a.full_name && <p className="truncate text-xs text-white/60">{a.full_name}</p>}
             <span className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${sub?.status === 'active' || sub?.status === 'admin' ? 'bg-signal-green text-navy-950' : 'bg-white/10 text-white/80'}`}>{sub?.status === 'active' && <Crown size={11} />}{sub?.status === 'admin' ? 'Admin' : sub?.plan_name ?? 'RADA'}</span>
           </div>
@@ -276,7 +275,6 @@ export default function Profile() {
 
       {/* follow */}
       <FollowList />
-      <MotionToggle className="block" />
 
       {/* details */}
       <form onSubmit={save} className={card + ' space-y-3'}>
