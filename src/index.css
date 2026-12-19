@@ -150,3 +150,59 @@
   filter: blur(60px);
   pointer-events: none;
 }
+/* ───────── Seasonal appearance (decoration only; see src/lib/seasonCore.ts) ───────── */
+.fx-lights {
+  position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 41; pointer-events: none;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 0 rgba(7, 24, 43, 0.04);
+}
+.fx-lights::before { /* the wire */
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(7, 24, 43, 0.22);
+}
+.fx-bulbs { position: absolute; inset: 0; background-repeat: repeat-x; background-size: 56px 12px; opacity: 0.85; }
+.fx-bulbs-a {
+  background-image:
+    radial-gradient(circle at 7px 7px, #16b957 0 2.3px, rgba(22, 185, 87, 0.28) 3px, transparent 5.2px),
+    radial-gradient(circle at 35px 7px, #e0b13c 0 2.3px, rgba(224, 177, 60, 0.3) 3px, transparent 5.2px);
+}
+.fx-bulbs-b {
+  background-image:
+    radial-gradient(circle at 21px 7px, #c4493c 0 2.3px, rgba(196, 73, 60, 0.26) 3px, transparent 5.2px),
+    radial-gradient(circle at 49px 7px, #f3dfae 0 2.3px, rgba(243, 223, 174, 0.55) 3px, transparent 5.2px);
+}
+.fx-bulbs-a.fx-anim { animation: fx-glow 4s ease-in-out infinite alternate; }
+.fx-bulbs-b.fx-anim { animation: fx-glow 4s ease-in-out -2s infinite alternate; }
+@keyframes fx-glow { from { opacity: 0.55; } to { opacity: 1; } }
+
+.fx-banner {
+  position: relative; overflow: hidden; border-radius: 1rem; color: #fff;
+  background: linear-gradient(135deg, #07182b 0%, #0d2940 70%, #0f3a33 100%);
+  border: 1px solid rgba(224, 177, 60, 0.35);
+  box-shadow: 0 6px 22px rgba(7, 24, 43, 0.18);
+}
+.fx-banner::after { /* thin gold shimmer line along the top edge */
+  content: ''; position: absolute; left: 12%; right: 12%; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(224, 177, 60, 0.85), transparent);
+}
+.fx-spark {
+  position: absolute; pointer-events: none; opacity: 0; background: #f3dfae;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.fx-spark.fx-anim { animation: fx-drift 9s ease-in-out infinite; }
+@keyframes fx-drift {
+  0% { opacity: 0; transform: translateY(8px) scale(0.7); }
+  30% { opacity: 0.85; }
+  70% { opacity: 0.5; }
+  100% { opacity: 0; transform: translateY(-26px) scale(1); }
+}
+.fx-orn.fx-anim { animation: fx-sway 6s ease-in-out infinite alternate; transform-origin: 50% 0; }
+@keyframes fx-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.fx-loader-star.fx-anim { animation: fx-pulse 1.8s ease-in-out infinite; }
+@keyframes fx-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-anim { animation: none !important; }
+  .fx-spark { display: none; }
+}
+html[data-fx-motion='off'] .fx-anim { animation: none !important; }
+html[data-fx-motion='off'] .fx-spark { display: none; }
