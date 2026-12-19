@@ -4,6 +4,13 @@ import {
   Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus, Download, Archive, Trash2, Undo2,
   ChevronDown, FileText, CheckCircle2, Radar, Sparkles, Database, Newspaper, Brain, ShieldCheck, Save, Eye, ArchiveRestore,
 } from 'lucide-react'
+import CapacityPanel, { useCapacity } from './desk/CapacityPanel'
+import BulkPublish from './desk/BulkPublish'
+import DecisionBox from './desk/DecisionBox'
+import Monitoring from './desk/Monitoring'
+import ApiFixtures from './desk/ApiFixtures'
+import TeamField from './desk/TeamField'
+import CrestFixer from './desk/CrestFixer'
 
 /* ───────────── types ───────────── */
 type Vis = 'UNPUBLISHED' | 'PUBLIC' | 'MEMBERS_ONLY'
@@ -19,7 +26,7 @@ interface Job {
 interface Rep {
   id: string; match_id: string; version: number; is_current: boolean; review_status: string; review_flags: string[]
   visibility: Vis; plan_level?: string; published_at: string | null; predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
-  featured_selection: string | null; featured_model_prob: number | null; featured_market_prob: number | null
+  featured_selection: string | null; featured_model_prob: number | null; featured_market_prob: number | null; markets?: unknown
   featured_odds: number | null; edge: number | null; confidence: string; risk: string
   summary: string; editorial_summary: string | null; model_version: string; prompt_version: string | null; match: MatchRef
 }
@@ -144,11 +151,14 @@ export default function Desk() {
   const [running, setRunning] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [showAdd, setShowAdd] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [capTick, setCapTick] = useState(0)
+  const cap = useCapacity(capTick)
 
   const load = useCallback(async () => {
     const [j, r, pk, ua, u, p, hb] = await Promise.all([
       supabase.from('analysis_jobs').select(`id, match_id, status, stage, progress, attempts, max_attempts, last_error, created_at, updated_at, is_reanalysis, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(40),
-      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, plan_level, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
+      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, plan_level, markets, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, status, home_score, away_score, desk_state, desk_state_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id, visibility, published_at, featured_selection), predictions(settlement_result, report_id)').neq('desk_state', 'active').order('desk_state_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id), analysis_jobs(id)').eq('desk_state', 'active').eq('status', 'SCHEDULED').gt('kickoff_at', new Date().toISOString()).order('kickoff_at').limit(60),
       supabase.rpc('admin_engine_usage'),
@@ -160,6 +170,7 @@ export default function Desk() {
     setReports(reps)
     setParked((pk.data as unknown as Parked[]) ?? [])
     setUnanalysed(((ua.data as unknown as { id: string; kickoff_at: string; home: Team; away: Team; league: { name: string } | null; analysis_reports: unknown[]; analysis_jobs: unknown[] }[]) ?? []).filter((m) => !m.analysis_reports.length && !m.analysis_jobs.length))
+    setCapTick((t) => t + 1)
     setUsage((u.data as Usage) ?? null); setProv((p.data as Prov[]) ?? [])
     setBeat((hb.data?.value as { at?: string } | null)?.at ?? null)
     const ids = reps.filter((x) => x.published_at).map((x) => x.id)
@@ -190,14 +201,28 @@ export default function Desk() {
   async function runQueue() {
     setRunning(true); setMsg(null)
     try {
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 6; i++) {
         const res = await engine('run')
-        if (res.idle) break
-        if (res.status === 'failed' || res.status === 'retry_queued') say(false, String(res.error ?? 'A job failed'))
+        const batch = (res.jobs as { status: string; error?: string | null }[] | undefined) ?? []
+        for (const j of batch) if (j.error && j.status !== 'completed') say(false, String(j.error))
+        if (res.paused_until) { say(false, `The model is rate-limited. Analysis resumes automatically after ${new Date(String(res.paused_until)).toLocaleTimeString('en-KE', { timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit' })}. Queued jobs are kept.`); break }
+        if (res.idle || !batch.length) break
         load()
       }
     } catch (e) { say(false, (e as Error).message) }
     setRunning(false); load()
+  }
+
+  async function analyseSelected() {
+    const ids = [...picked]; if (!ids.length) return
+    setBusy('bulk-an'); setMsg(null)
+    let ok = 0; const bad: string[] = []
+    for (const id of ids) {
+      const { error } = await supabase.rpc('admin_submit_analysis', { p_match: id, p_markets: null, p_reanalyze: false })
+      if (error) bad.push(error.message); else ok++
+    }
+    setBusy(null); setPicked(new Set()); load()
+    say(bad.length === 0, bad.length ? `${ok} queued, ${bad.length} refused: ${bad[0]}` : `${ok} queued. Up to five run at the same time, and the queue slows down by itself if the model hits its limit.`)
   }
 
   const rpc: Rpc = async (label, fn, args, ok = 'Done.') => {
@@ -249,6 +274,9 @@ export default function Desk() {
       </div>
       {prov.some((p) => p.status === 'degraded') && <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">A service reported a problem: {prov.filter((p) => p.status === 'degraded').map((p) => `${p.provider} (${p.last_error ?? 'degraded'})`).join('; ')}</div>}
 
+      <CapacityPanel rows={cap.rows} err={cap.err} />
+      <Monitoring tick={capTick} />
+
       {/* tabs */}
       <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
         {([['desk', 'Desk', publishedActive.length + review.length], ['archive', 'Archive', archived.length], ['trash', 'Trash', trashed.length]] as const).map(([k, l, n]) => (
@@ -265,10 +293,11 @@ export default function Desk() {
 
           {unanalysed.length > 0 && (
             <section>
-              <p className={`${h} mb-2`}>Imported, not analysed yet ({unanalysed.length})</p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className={h}>Imported, not analysed yet ({unanalysed.length})</p><div className="flex gap-2"><button onClick={() => setPicked(picked.size === unanalysed.length ? new Set() : new Set(unanalysed.map((x) => x.id)))} className={bGhost}>{picked.size === unanalysed.length ? 'Clear' : 'Select all'}</button><button disabled={!picked.size || !!busy} onClick={analyseSelected} className={bGreen}>{busy === 'bulk-an' ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Analyse selected ({picked.size})</button></div></div>
               <div className="space-y-2">
                 {unanalysed.map((m) => (
                   <div key={m.id} className="dk-rise flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm">
+                    <input type="checkbox" checked={picked.has(m.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n })} className="h-4 w-4 accent-emerald-600" aria-label="Select" />
                     <Fixture m={{ ...m, status: 'SCHEDULED', home_score: null, away_score: null, desk_state: 'active' }} />
                     <span className="text-xs text-slate-400">{fmt(m.kickoff_at)}</span>
                     <button disabled={!!busy} onClick={() => rpc('an' + m.id, 'admin_submit_analysis', { p_match: m.id, p_markets: null, p_reanalyze: false }, 'Queued. The auto-runner will pick it up within a minute.')} className={bGreen}><Sparkles size={12} /> Analyse</button>
@@ -283,6 +312,7 @@ export default function Desk() {
             <p className={`${h} mb-2`}>Awaiting review ({review.length})</p>
             {review.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-400">Nothing waiting for review.</p>}
             <div className="space-y-3">{review.map((r) => <ReviewCard key={r.id} r={r} busy={busy} rpc={rpc} />)}</div>
+            <div className="mt-3"><BulkPublish reps={review.filter((r) => r.review_status === 'approved')} capacity={cap.rows} onDone={load} /></div>
           </section>
 
           <section>
@@ -456,6 +486,7 @@ function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc })
       </div>
       <p className="mt-3 text-sm text-slate-700">{r.featured_selection ? <>Featured pick: <b className="text-emerald-700">{r.featured_selection}</b> · model {r.featured_model_prob}% vs market {r.featured_market_prob}% · edge {r.edge} pts · odds {r.featured_odds}</> : 'No odds were available, so there is no featured pick and no edge.'}</p>
       <p className="text-xs text-slate-400">Confidence {r.confidence.toLowerCase()} · risk {r.risk.toLowerCase().replace('_', ' ')}</p>
+      <DecisionBox markets={r.markets} confidence={r.confidence} />
 
       <button onClick={() => setRead((x) => !x)} className={`${bGhost} mt-3`}><FileText size={13} /> {read ? 'Hide' : 'Read'} the full analysis <ChevronDown size={12} className={`transition-transform ${read ? 'rotate-180' : ''}`} /></button>
       {read && <div className="mt-3"><Reader reportId={r.id} /></div>}
@@ -544,13 +575,14 @@ function ParkedRow({ m, mode, busy, rpc }: { m: Parked; mode: 'archive' | 'trash
 
 /* ───────────── add a match: manual form ───────────── */
 function AddMatch({ engine, onDone }: { engine: (a: string, id?: string, e?: Record<string, unknown>) => Promise<Record<string, unknown>>; onDone: (m: string, ok: boolean) => void }) {
-  const [mode, setMode] = useState<'provider' | 'manual'>('provider')
+  const [mode, setMode] = useState<'provider' | 'api' | 'manual'>('provider')
   return (
     <div className={`${panel} dk-rise`}>
       <div className="mb-3 flex gap-1 rounded-xl bg-slate-100 p-1">
-        {([['provider', 'From football-data.org'], ['manual', 'Type it in']] as const).map(([k, l]) => <button key={k} onClick={() => setMode(k)} className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${mode === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
+        {([['provider', 'Football-data.org'], ['api', 'Football API'], ['manual', 'Manual entry']] as const).map(([k, l]) => <button key={k} onClick={() => setMode(k)} className={`flex-1 rounded-lg px-2 py-1.5 text-sm font-semibold transition ${mode === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{l}</button>)}
       </div>
-      {mode === 'provider' ? <ProviderFixtures engine={engine} onDone={onDone} /> : <ManualForm onDone={onDone} />}
+      {mode === 'provider' ? <ProviderFixtures engine={engine} onDone={onDone} /> : mode === 'api' ? <ApiFixtures onDone={onDone} /> : <ManualForm onDone={onDone} />}
+      <div className="mt-3"><CrestFixer /></div>
     </div>
   )
 }
@@ -580,8 +612,8 @@ function ManualForm({ onDone }: { onDone: (m: string, ok: boolean) => void }) {
       <div className="grid gap-2 sm:grid-cols-2">
         <input required placeholder="League (e.g. Premier League)" value={f.league} onChange={set('league')} className={inp} />
         <input placeholder="Country (optional)" value={f.country} onChange={set('country')} className={inp} />
-        <input required placeholder="Home team" value={f.home} onChange={set('home')} className={inp} />
-        <input required placeholder="Away team" value={f.away} onChange={set('away')} className={inp} />
+        <TeamField placeholder="Home team" value={f.home} onChange={(v) => setF((x) => ({ ...x, home: v }))} country={f.country} />
+        <TeamField placeholder="Away team" value={f.away} onChange={(v) => setF((x) => ({ ...x, away: v }))} country={f.country} />
         <div className="sm:col-span-2"><label className="text-xs font-semibold text-slate-500">Kickoff (Nairobi time)</label><input required type="datetime-local" value={f.kickoff} onChange={set('kickoff')} className={`${inp} mt-1`} /></div>
       </div>
       <p className="pt-1 text-xs font-semibold text-slate-500">Odds (optional but needed for an edge)</p>
