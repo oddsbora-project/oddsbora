@@ -81,7 +81,7 @@ export default function Seasonal() {
         <p className="pb-2 text-xs text-white/55">{when}</p>
 
         <div className="divide-y divide-white/10 border-t border-white/10">
-          <Switch on={cfg.enabled} onChange={(v) => set('enabled', v)} label="Christmas mode" hint="Master switch. Turn off to remove every decoration straight away." />
+          <Switch on={cfg.enabled} onChange={(v) => set('enabled', v)} label="Christmas mode" hint="Master switch. Turn off to remove the whole festive experience." />
           <div className="grid grid-cols-2 gap-3 py-3">
             <label className="block text-xs text-white/60">Starts (first day)
               <input type="date" value={cfg.start} onChange={(e) => set('start', e.target.value)} className={inp + ' mt-1 w-full'} />
@@ -91,9 +91,7 @@ export default function Seasonal() {
             </label>
             <p className="col-span-2 text-[11px] text-white/45">Nairobi time. It switches on at 00:00 on the first day and off at the end of the last day, by itself.</p>
           </div>
-          <Switch on={cfg.lights} onChange={(v) => set('lights', v)} label="String of lights" hint="A thin, gently glowing strip along the top edge." />
-          <Switch on={cfg.greeting} onChange={(v) => set('greeting', v)} label="Greeting banner" hint="The homepage banner, small heading stars and greetings on a few empty screens." />
-          <Switch on={cfg.particles} onChange={(v) => set('particles', v)} label="Sparkles" hint="Slow floating sparkles inside the homepage banner (needs the greeting banner on)." />
+          <Switch on={cfg.greeting} onChange={(v) => set('greeting', v)} label="Welcome greeting" hint="The short “Merry Christmas from OddsBora!” message shown once at the start of a visit. The stars, ribbons and lights run whenever Christmas mode is on." />
         </div>
 
         {msg && <p role="status" className={`pt-2 text-sm ${msg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{msg.text}</p>}
@@ -108,7 +106,7 @@ export default function Seasonal() {
           </button>
         </div>
       </div>
-      <p className="text-xs text-white/45">Visitors can also pause the animation themselves. Devices set to “reduce motion” never see moving decoration.</p>
+      <p className="text-xs text-white/45">Music is never automatic: visitors turn it on themselves with the small sound button. Devices set to “reduce motion” get a calm, still festive look instead of animation.</p>
     </div>
   )
 }
