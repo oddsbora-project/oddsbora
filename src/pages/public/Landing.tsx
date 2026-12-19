@@ -4,6 +4,7 @@ import { TrendingUp, Scale, ShieldCheck, BrainCircuit, ArrowRight, Sparkles } fr
 import HeroCarousel from '@/components/HeroCarousel'
 import LiveIntelligencePreview from '@/components/LiveIntelligencePreview'
 import { SocialRow } from '@/components/SocialLinks'
+import { FestiveBannerSlot } from '@/components/Festive'
 
 type Visual = 'probability' | 'compare' | 'signals' | 'history'
 
@@ -232,6 +233,8 @@ export default function Landing() {
           .ob-shine, .ob-flow-text, .ob-orb { animation: none; }
         }
       `}</style>
+
+      <FestiveBannerSlot />
 
       {/* Intro text */}
       <section className="relative overflow-hidden bg-white px-4 pb-4 pt-10 text-navy-950">
