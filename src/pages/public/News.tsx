@@ -4,6 +4,7 @@ import { Flame, Newspaper, Search, TrendingUp, Video } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { ARTICLE_COLS, type Article, articlePath, useCategories } from '@/lib/news'
 import { SocialRow } from '@/components/SocialLinks'
+import { FestiveAccent, FestiveNote } from '@/components/Festive'
 import { CatPill, Meta, NewsCard, Thumb } from '@/components/news/NewsParts'
 
 const PAGE = 12
@@ -69,7 +70,7 @@ export default function News() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:py-10">
       <header className="mb-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">OddsBora Newsroom</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">OddsBora Newsroom <FestiveAccent /></p>
         <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">Sports news, checked before it is published</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-500">Football, basketball, rugby and more. Every story lists its sources and is reviewed by our editors.</p>
         <SocialRow size={32} label="Follow" className="mt-3" />
@@ -101,6 +102,7 @@ export default function News() {
           <Newspaper className="mx-auto text-slate-300" size={36} />
           <p className="mt-3 font-display text-lg font-bold text-navy-950">{filtering ? 'No stories match your filters' : 'No stories published yet'}</p>
           <p className="mt-1 text-sm text-slate-500">{filtering ? 'Try a different search or category.' : 'Check back soon. New stories appear here as soon as they are approved.'}</p>
+          {!filtering && <FestiveNote />}
           {filtering && <button onClick={() => { setCat('all'); setComp('all'); setQ('') }} className="mt-4 rounded-full bg-navy-950 px-5 py-2 text-xs font-bold text-white">Clear filters</button>}
         </div>
       ) : (
