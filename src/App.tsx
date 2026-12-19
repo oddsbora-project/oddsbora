@@ -50,6 +50,7 @@ import Subscriptions from '@/pages/admin/Subscriptions'
 import AdminMembers from '@/pages/admin/Members'
 import AdminAudit from '@/pages/admin/Audit'
 import AdminSeasonal from '@/pages/admin/Seasonal'
+import AdminWithdrawals from '@/pages/admin/Withdrawals'
 
 export default function App() {
   return (
@@ -118,6 +119,7 @@ export default function App() {
               <Route path="admin/users" element={<AdminUsers />} />
               <Route path="admin/audit" element={<AdminAudit />} />
               <Route path="admin/seasonal" element={<AdminSeasonal />} />
+              <Route path="admin/withdrawals" element={<AdminWithdrawals />} />
             </Route>
           </Route>
         </Route>
