@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { type Article, ARTICLE_COLS, STATUS_LABEL, STATUS_TONE, type Source, articlePath, fmtDateTime, useCategories } from '@/lib/news'
-import { ArticleBody } from '@/components/news/NewsParts'
+import { ArticleBody, NewsCard } from '@/components/news/NewsParts'
 import { Field, Notice, btnDanger, btnGhost, btnPrimary, card, eatToIso, inp } from './ui'
 import ImageStudio from './ImageStudio'
 import SeoPanel from './SeoPanel'
@@ -12,9 +12,9 @@ import { type SeoDraft, buildChecklist, checkSummary } from '@/lib/seoEditor'
 interface Claim { claim: string; refs?: string[]; independent?: number }
 interface Admin { model: string | null; input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; confidence?: string; independent_sources?: number; degraded?: boolean; confirmed?: Claim[]; unconfirmed?: Claim[]; conflicts?: { topic: string; versions: { claim: string }[] }[]; outstanding?: string[]; providers?: { discovery?: string[]; football?: string[]; failed?: { id: string; error: string }[] }; sources?: { ref: string; publisher: string; source_url: string; published_at: string | null; provider: string; group: string }[]; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
 interface Rev { id: string; headline_snapshot: string; content_snapshot: string; subtitle_snapshot: string | null; excerpt_snapshot: string | null; revision_reason: string | null; created_at: string }
-interface Draft extends SeoDraft { author_name: string; is_featured: boolean; is_trending: boolean }
+interface Draft extends SeoDraft { author_name: string; is_featured: boolean; is_trending: boolean; image_focal_x: number; image_focal_y: number }
 
-const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', slug: a.slug ?? '', seo_keyword: a.seo_keyword ?? '', seo_related: (a.seo_related ?? []).join(', '), seo_intent: a.seo_intent ?? '', og_title: a.og_title ?? '', og_description: a.og_description ?? '', og_image_url: a.og_image_url ?? '', noindex: !!a.noindex, image_caption: a.image_caption ?? '', image_credit: a.image_credit ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
+const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', image_focal_x: a.image_focal_x ?? 50, image_focal_y: a.image_focal_y ?? 50, seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', slug: a.slug ?? '', seo_keyword: a.seo_keyword ?? '', seo_related: (a.seo_related ?? []).join(', '), seo_intent: a.seo_intent ?? '', og_title: a.og_title ?? '', og_description: a.og_description ?? '', og_image_url: a.og_image_url ?? '', noindex: !!a.noindex, image_caption: a.image_caption ?? '', image_credit: a.image_credit ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
 
 export default function ArticleEditor() {
   const { id = '' } = useParams()
@@ -127,14 +127,26 @@ export default function ArticleEditor() {
 
       <section className={`${card} space-y-3`}>
         <h3 className="text-sm font-bold text-slate-800">Image</h3>
-        {d.featured_image_url && <img src={d.featured_image_url} alt="" className="w-full max-w-md rounded-lg" />}
+        <div>
+          <p className="mb-1 text-xs font-semibold text-slate-500">How this story's card looks on the News page (the real card, 16:9 cover)</p>
+          <div className="max-w-sm">
+            <NewsCard preview a={{ ...a, headline: d.headline || 'Headline', excerpt: d.excerpt || null, competition: d.competition || null, featured_image_url: d.featured_image_url || null, featured_image_alt: d.featured_image_alt || null, image_focal_x: d.image_focal_x, image_focal_y: d.image_focal_y, published_at: a.published_at ?? new Date().toISOString() }} cat={cats.find((c) => c.id === d.category_id)} />
+          </div>
+        </div>
+        {d.featured_image_url && (
+          <div className="grid max-w-sm gap-2 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-600">Focus left / right ({d.image_focal_x}%)<input type="range" min={0} max={100} value={d.image_focal_x} onChange={(e) => upd('image_focal_x', +e.target.value)} className="w-full" /></label>
+            <label className="text-xs font-semibold text-slate-600">Focus up / down ({d.image_focal_y}%)<input type="range" min={0} max={100} value={d.image_focal_y} onChange={(e) => upd('image_focal_y', +e.target.value)} className="w-full" /></label>
+            <p className="text-[11px] text-slate-500 sm:col-span-2">The focus point decides which part of the photo stays visible when a screen shows it in a different shape. The original upload is never changed.</p>
+          </div>
+        )}
         <Field label="Alt text (describe the picture)"><input className={inp} value={d.featured_image_alt} onChange={(e) => upd('featured_image_alt', e.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Caption (shown under the picture)"><input className={inp} maxLength={300} value={d.image_caption} onChange={(e) => upd('image_caption', e.target.value)} /></Field>
           <Field label="Photo credit / source"><input className={inp} maxLength={150} value={d.image_credit} onChange={(e) => upd('image_credit', e.target.value)} /></Field>
         </div>
         <button className={btnGhost} onClick={() => setStudio((s) => !s)}>{studio ? 'Close Image Studio' : d.featured_image_url ? 'Replace image' : 'Add image'}</button>
-        {studio && <ImageStudio articleId={id} onSaved={(r) => { upd('featured_image_url', r.url); setStudio(false) }} />}
+        {studio && <ImageStudio articleId={id} onSaved={(r) => { setD((x) => ({ ...x, featured_image_url: r.url, image_focal_x: 50, image_focal_y: 50 })); setDirty(true); setStudio(false) }} />}
       </section>
 
       <SeoPanel d={d} set={setSeo} articleId={id} savedSlug={a.slug} wasPublished={!!a.published_at} categoryName={cats.find((c) => c.id === d.category_id)?.name ?? ''}
