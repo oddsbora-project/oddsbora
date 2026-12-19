@@ -35,9 +35,14 @@ export const articlePath = (a: { slug: string | null; id: string }) => `/news/${
 /** Card images use the 800px variant when the 1600px processed file follows the studio naming convention. */
 export const cardImage = (url: string | null) => url ? url.replace(/-1600\.jpg(\?.*)?$/, '-800.jpg$1') : null
 
-export function parseContent(content: string): { type: 'h' | 'p'; text: string }[] {
-  return content.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((b) =>
-    b.startsWith('## ') ? { type: 'h' as const, text: b.replace(/^##\s+/, '') } : { type: 'p' as const, text: b.replace(/\n+/g, ' ') })
+export type Block = { type: 'h' | 'p' | 'q'; text: string } | { type: 'ul'; items: string[] }
+export function parseContent(content: string): Block[] {
+  return content.replace(/^(## .+)\n(?!\n)/gm, '$1\n\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((b): Block => {
+    if (b.startsWith('## ')) return { type: 'h', text: b.replace(/^##\s+/, '') }
+    if (b.startsWith('> ')) return { type: 'q', text: b.replace(/^>\s*/gm, '').replace(/\n+/g, ' ') }
+    if (/^[-*•]\s+/.test(b)) return { type: 'ul', items: b.split('\n').map((l) => l.replace(/^[-*•]\s+/, '').trim()).filter(Boolean) }
+    return { type: 'p', text: b.replace(/\n+/g, ' ') }
+  })
 }
 
 let cats: Category[] | null = null
