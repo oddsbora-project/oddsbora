@@ -1,36 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
-import {
-  CACHE_KEY, MOTION_KEY, SEASON_KEY, THEMES, defaultConfig, parseConfig, seasonStatus,
-  type SeasonConfig, type SeasonStatus, type ThemeDef,
-} from '@/lib/seasonCore'
+import { CACHE_KEY, SEASON_KEY, THEMES, defaultConfig, parseConfig, seasonStatus, type SeasonConfig, type SeasonStatus, type ThemeDef } from '@/lib/seasonCore'
 
 // Seasonal appearance. The admin setting lives in app_settings('season_theme') and is read
-// publicly (one extra allow-listed key). The date window is re-checked every minute, so
-// decorations switch on and off by themselves, with no deploy and no page reload.
+// publicly (one allow-listed key). The date window is re-checked every minute, so the
+// experience switches on and off by itself, with no deploy and no page reload.
 
 interface SeasonValue {
   config: SeasonConfig | null
   status: SeasonStatus | 'unknown'
-  active: boolean            // theme is switched on AND inside its dates right now
+  active: boolean            // switched on AND inside its dates right now
   theme: ThemeDef | null
-  lights: boolean
-  particles: boolean         // false when motion is paused or the device asks for reduced motion
   greeting: boolean
-  motionOff: boolean         // visitor chose to pause decorative motion
-  setMotionOff: (off: boolean) => void
   reload: () => void
 }
 
-const NONE: SeasonValue = {
-  config: null, status: 'unknown', active: false, theme: null, lights: false, particles: false, greeting: false,
-  motionOff: false, setMotionOff: () => {}, reload: () => {},
-}
+const NONE: SeasonValue = { config: null, status: 'unknown', active: false, theme: null, greeting: false, reload: () => {} }
 const Ctx = createContext<SeasonValue>(NONE)
 export const useSeason = () => useContext(Ctx)
 
 const safeGet = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
-const safeSet = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode */ } }
+const safeSet = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } }
 
 function readCache(): SeasonConfig | null {
   const raw = safeGet(CACHE_KEY)
@@ -38,15 +28,10 @@ function readCache(): SeasonConfig | null {
   try { return parseConfig(JSON.parse(raw)) } catch { return null }
 }
 
-const prefersReduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
 export function SeasonProvider({ children }: { children: ReactNode }) {
-  // Start from the last known config so the first paint already matches (no flash of decoration
-  // for a site that switched it off). Dates are always re-checked against the clock.
+  // Start from the last known config so the first paint matches. Dates are always re-checked against the clock.
   const [config, setConfig] = useState<SeasonConfig | null>(readCache)
   const [now, setNow] = useState(() => Date.now())
-  const [motionOff, setMotionOffState] = useState(() => safeGet(MOTION_KEY) === 'off')
-  const [reduced, setReduced] = useState(prefersReduced)
   const lastFetch = useRef(0)
 
   const load = useCallback(async () => {
@@ -71,37 +56,18 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     return () => { window.clearInterval(tick); document.removeEventListener('visibilitychange', onVisible) }
   }, [load])
 
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!mq) return
-    const on = () => setReduced(mq.matches)
-    mq.addEventListener?.('change', on)
-    return () => mq.removeEventListener?.('change', on)
-  }, [])
-
-  const setMotionOff = useCallback((off: boolean) => {
-    setMotionOffState(off)
-    safeSet(MOTION_KEY, off ? 'off' : null)
-  }, [])
-
-  // CSS switches every decorative animation off when this is set (same effect as reduced motion).
-  useEffect(() => {
-    document.documentElement.dataset.fxMotion = motionOff ? 'off' : 'on'
-  }, [motionOff])
-
   const value = useMemo<SeasonValue>(() => {
-    if (!config) return { ...NONE, motionOff, setMotionOff, reload: load }
+    if (!config) return { ...NONE, reload: load }
     const status = seasonStatus(config, now)
     const active = status === 'active'
-    return {
-      config, status, active,
-      theme: THEMES[config.theme] ?? null,
-      lights: active && config.lights,
-      particles: active && config.particles && !motionOff && !reduced,
-      greeting: active && config.greeting,
-      motionOff, setMotionOff, reload: load,
-    }
-  }, [config, now, motionOff, reduced, setMotionOff, load])
+    return { config, status, active, theme: THEMES[config.theme] ?? null, greeting: active && config.greeting, reload: load }
+  }, [config, now, load])
+
+  // Lets CSS give the page its white base while the animation layer is present.
+  useEffect(() => {
+    document.documentElement.dataset.festive = value.active ? 'on' : 'off'
+    return () => { delete document.documentElement.dataset.festive }
+  }, [value.active])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
