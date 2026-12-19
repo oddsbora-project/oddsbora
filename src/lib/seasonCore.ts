@@ -11,18 +11,16 @@ export interface SeasonConfig {
   enabled: boolean       // manual master switch
   start: string          // YYYY-MM-DD, Nairobi
   end: string            // YYYY-MM-DD, Nairobi, inclusive
-  particles: boolean     // sparkles inside the homepage banner
-  lights: boolean        // thin string of lights under the top edge
-  greeting: boolean      // homepage banner + small greetings
+  particles: boolean     // kept for compatibility with saved settings; the experience is one layer
+  lights: boolean        // kept for compatibility with saved settings
+  greeting: boolean      // the short "Merry Christmas" greeting shown once per visit
 }
 
 export interface ThemeDef {
   id: string
   label: string
-  title: string          // banner heading
-  subtitle: string       // banner supporting line
-  emptyNote: string      // small line for quiet empty states
-  loading: string        // short loading message
+  title: string          // greeting line
+  subtitle: string       // greeting supporting line
   defaultStart: string
   defaultEnd: string
 }
@@ -34,8 +32,6 @@ export const THEMES: Record<string, ThemeDef> = {
     label: 'Christmas',
     title: 'Merry Christmas from OddsBora!',
     subtitle: 'Celebrating the season with clearer insights, smarter sports intelligence and the spirit of the game.',
-    emptyNote: 'Merry Christmas from OddsBora.',
-    loading: 'Loading OddsBora, season’s greetings…',
     defaultStart: '2026-12-01',
     defaultEnd: '2027-01-02',
   },
@@ -93,5 +89,5 @@ export function daysUntil(isoDate: string, now: number = Date.now()): number {
 }
 
 export const SEASON_KEY = 'season_theme'
-export const MOTION_KEY = 'ob_festive_motion'   // localStorage: 'off' when the visitor paused decorative motion
+export const INTRO_KEY = 'ob_festive_intro'      // sessionStorage: the greeting has already played this visit
 export const CACHE_KEY = 'ob_season_cfg'        // localStorage: last config, so the first paint matches
