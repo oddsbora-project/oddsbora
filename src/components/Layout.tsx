@@ -10,6 +10,7 @@ import { useRole } from '@/lib/useRole'
 import { usePresenceBeacon } from '@/lib/live'
 import { SocialRow } from '@/components/SocialLinks'
 import { useSeo } from '@/lib/useSeo'
+import { FestiveLights, MotionToggle } from '@/components/Festive'
 
 // One shell for the whole site. Signed-out visitors and signed-in members see the same
 // header, tabs and pages; only the account links and the menu change.
@@ -22,6 +23,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
+      <FestiveLights />
       <header className="sticky top-0 z-40 pt-3 px-3">
         <div className="nav-pill-light header-logo-in">
           <Link to="/" className="flex items-center">
@@ -64,6 +66,7 @@ export default function Layout() {
         OddsBora is a sports analytics platform, not a bookmaker. It does not guarantee outcomes or profits.
         <span className="mb-2 block"><Link to="/about" className="hover:text-navy-950 transition">About</Link> · <Link to="/methodology" className="hover:text-navy-950 transition">Methodology</Link> · <Link to="/editorial-policy" className="hover:text-navy-950 transition">Editorial policy</Link></span>
         18+ only. <Link to="/responsible-use" className="underline hover:text-navy-950 transition">Responsible use</Link>
+        <MotionToggle className="mt-2 block w-full" />
       </footer>
 
       <PublicBottomNav onMenuClick={() => setMenuOpen(true)} />
