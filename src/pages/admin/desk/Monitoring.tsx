@@ -28,7 +28,7 @@ export default function Monitoring({ tick }: { tick: number }) {
       <div className="grid gap-2 md:grid-cols-3">
         {NAMES.map(([key, label]) => {
           const p = m.providers.find((x) => x.provider === key); const st = m.status.find((x) => x.provider === key)
-          const online = st?.status === 'operational'; const usable = !!p && p.ok > 0 && (!st?.last_error_at || p.last_ok != null)
+          const online = st?.status === 'operational'; const usable = !!p && p.ok > 0
           return (
             <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
               <p className="font-semibold text-slate-800">{label}</p>
