@@ -47,8 +47,8 @@ export function NewsCard({ a, cat }: { a: Article; cat?: Category }) {
       <Thumb a={a} className="aspect-[16/9]" />
       <div className="p-4">
         <div className="flex items-center gap-2"><CatPill name={cat?.name} />{a.competition && <span className="truncate text-[11px] font-medium text-slate-400">{a.competition}</span>}</div>
-        <h3 className="mt-2 line-clamp-3 font-display text-lg font-extrabold leading-snug text-navy-950 group-hover:text-emerald-700">{a.headline}</h3>
-        {a.excerpt && <p className="mt-1.5 line-clamp-2 text-sm text-slate-500">{a.excerpt}</p>}
+        <h3 className="mt-2 line-clamp-3 font-serif text-[19px] font-bold leading-[1.22] tracking-[-0.005em] text-navy-950 group-hover:text-emerald-700">{a.headline}</h3>
+        {a.excerpt && <p className="mt-1.5 line-clamp-2 font-serif text-[15px] leading-snug text-slate-500">{a.excerpt}</p>}
         <div className="mt-3"><Meta a={a} /></div>
       </div>
     </Link>
@@ -70,11 +70,20 @@ export function renderInline(text: string) {
 }
 
 export function ArticleBody({ content }: { content: string }) {
+  const blocks = parseContent(content)
+  const firstP = blocks.findIndex((b) => b.type === 'p')
   return (
-    <div className="mx-auto max-w-[68ch]">
-      {parseContent(content).map((b, i) => b.type === 'h'
-        ? <h2 key={i} className="mb-3 mt-9 font-display text-xl font-extrabold text-navy-950">{b.text}</h2>
-        : <p key={i} className={`mb-5 text-[17px] leading-[1.75] text-slate-700 ${i === 0 ? 'first-letter:float-left first-letter:mr-2 first-letter:font-display first-letter:text-5xl first-letter:font-extrabold first-letter:leading-[0.9] first-letter:text-signal-green' : ''}`}>{renderInline(b.text)}</p>)}
+    <div className="mx-auto max-w-[68ch] font-serif">
+      {blocks.map((b, i) => {
+        if (b.type === 'h') return <h2 key={i} className="mb-3 mt-10 border-t-2 border-navy-950 pt-3 font-serif text-[22px] font-extrabold leading-tight tracking-[-0.01em] text-navy-950 md:text-[26px]">{b.text}</h2>
+        if (b.type === 'q') return <blockquote key={i} className="my-8 border-l-4 border-signal-green pl-5 font-serif text-[22px] font-semibold italic leading-snug text-navy-950 md:text-[26px]">{b.text}</blockquote>
+        if (b.type === 'ul') return (
+          <ul key={i} className="my-6 space-y-2 rounded-xl border border-black/10 bg-slate-50 p-5 font-display text-[15px] leading-relaxed text-slate-700">
+            {b.items.map((t, j) => <li key={j} className="flex gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-signal-green" />{t}</li>)}
+          </ul>
+        )
+        return <p key={i} className={`mb-5 text-[18px] leading-[1.72] text-slate-800 md:text-[20px] md:leading-[1.7] ${i === firstP ? 'first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:font-serif first-letter:text-[4.2rem] first-letter:font-extrabold first-letter:leading-[0.8] first-letter:text-navy-950' : ''}`}>{b.text}</p>
+      })}
     </div>
   )
 }
