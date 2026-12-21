@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { type Article, ARTICLE_COLS, STATUS_LABEL, STATUS_TONE, type Source, articlePath, fmtDateTime, useCategories } from '@/lib/news'
+import { type Article, ARTICLE_COLS, type MediaRights, RIGHTS_LABEL, STATUS_LABEL, STATUS_TONE, type Source, articlePath, fmtDateTime, useCategories, wordCount } from '@/lib/news'
 import { ArticleBody, NewsCard } from '@/components/news/NewsParts'
 import { Field, Notice, btnDanger, btnGhost, btnPrimary, card, eatToIso, inp } from './ui'
 import ImageStudio from './ImageStudio'
@@ -10,11 +10,14 @@ import SeoPanel from './SeoPanel'
 import { type SeoDraft, buildChecklist, checkSummary } from '@/lib/seoEditor'
 
 interface Claim { claim: string; refs?: string[]; independent?: number }
-interface Admin { model: string | null; input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; confidence?: string; independent_sources?: number; degraded?: boolean; confirmed?: Claim[]; unconfirmed?: Claim[]; conflicts?: { topic: string; versions: { claim: string }[] }[]; outstanding?: string[]; providers?: { discovery?: string[]; football?: string[]; failed?: { id: string; error: string }[] }; sources?: { ref: string; publisher: string; source_url: string; published_at: string | null; provider: string; group: string }[]; video?: { status?: string; note?: string } } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
+interface Admin { model: string | null; input: Record<string, unknown> | null; research: { notes?: string; score_check?: string | null; confidence?: string; independent_sources?: number; degraded?: boolean; confirmed?: Claim[]; unconfirmed?: Claim[]; conflicts?: { topic: string; versions: { claim: string }[] }[]; outstanding?: string[]; providers?: { discovery?: string[]; football?: string[]; failed?: { id: string; error: string }[] }; sources?: { ref: string; publisher: string; source_url: string; published_at: string | null; provider: string; group: string }[]; video?: { status?: string; note?: string }; media?: { notes?: string[] } | string[] } | null; validation: { issues?: { level: string; code: string; msg: string }[]; critical_resolved?: boolean } | null; ai_generated: boolean; needs_review_reason: string | null; rejected_note: string | null }
 interface Rev { id: string; headline_snapshot: string; content_snapshot: string; subtitle_snapshot: string | null; excerpt_snapshot: string | null; revision_reason: string | null; created_at: string }
-interface Draft extends SeoDraft { author_name: string; is_featured: boolean; is_trending: boolean; image_focal_x: number; image_focal_y: number }
+interface Draft extends SeoDraft {
+  author_name: string; is_featured: boolean; is_trending: boolean; image_focal_x: number; image_focal_y: number
+  media_rights: MediaRights; video_title: string; video_creator: string; video_creator_url: string; video_platform: string; video_source_url: string; video_caption: string; correction_note: string
+}
 
-const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', image_focal_x: a.image_focal_x ?? 50, image_focal_y: a.image_focal_y ?? 50, seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', slug: a.slug ?? '', seo_keyword: a.seo_keyword ?? '', seo_related: (a.seo_related ?? []).join(', '), seo_intent: a.seo_intent ?? '', og_title: a.og_title ?? '', og_description: a.og_description ?? '', og_image_url: a.og_image_url ?? '', noindex: !!a.noindex, image_caption: a.image_caption ?? '', image_credit: a.image_credit ?? '', is_featured: a.is_featured, is_trending: a.is_trending })
+const toDraft = (a: Article): Draft => ({ headline: a.headline ?? '', subtitle: a.subtitle ?? '', excerpt: a.excerpt ?? '', content: a.content ?? '', category_id: a.category_id ?? '', competition: a.competition ?? '', author_name: a.author_name ?? '', tags: (a.tags ?? []).join(', '), featured_image_url: a.featured_image_url ?? '', featured_image_alt: a.featured_image_alt ?? '', image_focal_x: a.image_focal_x ?? 50, image_focal_y: a.image_focal_y ?? 50, seo_title: a.seo_title ?? '', seo_description: a.seo_description ?? '', slug: a.slug ?? '', seo_keyword: a.seo_keyword ?? '', seo_related: (a.seo_related ?? []).join(', '), seo_intent: a.seo_intent ?? '', og_title: a.og_title ?? '', og_description: a.og_description ?? '', og_image_url: a.og_image_url ?? '', noindex: !!a.noindex, image_caption: a.image_caption ?? '', image_credit: a.image_credit ?? '', is_featured: a.is_featured, is_trending: a.is_trending, media_rights: a.media_rights ?? 'awaiting_verification', video_title: a.video_title ?? '', video_creator: a.video_creator ?? '', video_creator_url: a.video_creator_url ?? '', video_platform: a.video_platform ?? '', video_source_url: a.video_source_url ?? '', video_caption: a.video_caption ?? '', correction_note: a.correction_note ?? '' })
 
 export default function ArticleEditor() {
   const { id = '' } = useParams()
@@ -54,6 +57,10 @@ export default function ArticleEditor() {
   const issues = adm?.validation?.issues ?? []
   const critical = issues.filter((i) => i.level === 'critical')
   const resolved = !!adm?.validation?.critical_resolved
+  const isVideo = ['youtube', 'external_video', 'video'].includes(a.media_type)
+  const mediaNotes = Array.isArray(adm?.research?.media) ? adm!.research!.media as string[] : (adm?.research?.media as { notes?: string[] } | undefined)?.notes ?? []
+  const words = wordCount(d.content)
+  const attribution = !isVideo ? (d.featured_image_url ? (a.credit_status === 'verified' || d.image_credit ? 'ok' : 'review') : 'none') : (d.video_creator && d.video_source_url ? 'ok' : 'review')
 
   async function run<T>(fn: () => PromiseLike<{ data?: T; error: { message: string } | null }>, ok: string) {
     setBusy(true); setMsg(null)
@@ -64,7 +71,7 @@ export default function ArticleEditor() {
   }
   const save = () => {
     if (live && reason.trim().length < 3) { setMsg({ k: 'warn', t: 'Add a short reason for this edit. It is kept in the revision history.' }); return Promise.resolve(false) }
-    const patch = { ...d, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12), seo_related: d.seo_related.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10), category_id: d.category_id || null, media_type: a.media_type === 'none' && d.featured_image_url ? 'image' : a.media_type }
+    const patch = { ...d, tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12), seo_related: d.seo_related.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10), video_platform: d.video_platform || null, video_title: d.video_title || null, video_creator: d.video_creator || null, video_creator_url: d.video_creator_url || null, video_source_url: d.video_source_url || null, video_caption: d.video_caption || null, category_id: d.category_id || null, media_type: a.media_type === 'none' && d.featured_image_url ? 'image' : a.media_type }
     return run(() => supabase.rpc('admin_news_save_article', { p_id: id, p_patch: patch, p_reason: reason || null }), 'Saved').then((ok) => { if (ok) setReason(''); return ok })
   }
   const act = async (action: string, extra: { at?: string; note?: string } = {}, label = 'Done') => {
@@ -91,7 +98,7 @@ export default function ArticleEditor() {
         <div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${STATUS_TONE[a.status]}`}>{STATUS_LABEL[a.status]}</span>{live && <Link to={articlePath(a)} target="_blank" className="text-xs font-bold text-emerald-700">View live</Link>}</div>
       </div>
 
-      {['RESEARCH_QUEUED', 'RESEARCHING', 'GENERATING', 'VALIDATING'].includes(a.status) && <Notice>The AI is still working on this draft. <button className="font-bold underline" onClick={load}>Refresh</button></Notice>}
+      {['RESEARCH_QUEUED', 'RESEARCHING', 'GENERATING', 'MEDIA_PROCESSING', 'VALIDATING'].includes(a.status) && <Notice>The AI is still working on this draft. <button className="font-bold underline" onClick={load}>Refresh</button></Notice>}
       {a.status === 'FAILED' && <Notice kind="error">Generation failed. Open AI queue to retry.</Notice>}
       {adm?.needs_review_reason && <Notice kind="warn">Review needed: {adm.needs_review_reason}</Notice>}
       {adm?.research?.video && adm.research.video.status && !['none', 'analysed'].includes(adm.research.video.status) && <Notice kind="warn">Video was not analysed ({adm.research.video.status.replace(/_/g, ' ')}). Anything about the footage must be checked by you.</Notice>}
@@ -147,6 +154,37 @@ export default function ArticleEditor() {
         </div>
         <button className={btnGhost} onClick={() => setStudio((s) => !s)}>{studio ? 'Close Image Studio' : d.featured_image_url ? 'Replace image' : 'Add image'}</button>
         {studio && <ImageStudio articleId={id} onSaved={(r) => { setD((x) => (x ? { ...x, featured_image_url: r.url, image_focal_x: 50, image_focal_y: 50 } : x)); setDirty(true); setStudio(false) }} />}
+      </section>
+
+      <section className={`${card} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-800">Media rights and attribution</h3>
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${attribution === 'ok' ? 'bg-emerald-50 text-emerald-700' : attribution === 'none' ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-800'}`}>{attribution === 'ok' ? 'Attribution complete' : attribution === 'none' ? 'No media' : 'Attribution needs review'}</span>
+        </div>
+        <div className="grid gap-2 text-[11px] text-slate-500 sm:grid-cols-3">
+          <span>Words: <b className="text-slate-700">{words}</b></span>
+          <span>Sources: <b className="text-slate-700">{src.length}</b></span>
+          <span>Credit: <b className={a.credit_status === 'verified' ? 'text-emerald-700' : 'text-amber-700'}>{a.credit_status === 'verified' ? 'verified' : a.credit_status === 'needs_review' ? 'needs review' : 'not set'}</b></span>
+        </div>
+        {mediaNotes.length > 0 && <Notice kind="warn">{mediaNotes.join(' ')}</Notice>}
+        <Field label="Media rights" hint="Only you can decide this. Embedding a YouTube player is allowed by YouTube's terms. Nothing here downloads or re-hosts someone else's video."><select className={inp} value={d.media_rights} onChange={(e) => upd('media_rights', e.target.value as MediaRights)}>{(Object.keys(RIGHTS_LABEL) as MediaRights[]).map((k) => <option key={k} value={k}>{RIGHTS_LABEL[k]}</option>)}</select></Field>
+        {isVideo && (
+          <div className="space-y-3 border-t border-slate-100 pt-3">
+            <p className="text-xs font-semibold text-slate-600">Video attribution (shown under the player)</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Original video title"><input className={inp} maxLength={300} value={d.video_title} onChange={(e) => upd('video_title', e.target.value)} /></Field>
+              <Field label="Video source (creator or publisher)" hint="The channel or publisher that made it, such as SportyTV. Leave empty if unknown."><input className={inp} maxLength={150} value={d.video_creator} onChange={(e) => upd('video_creator', e.target.value)} /></Field>
+              <Field label="Creator page link (optional)"><input className={inp} value={d.video_creator_url} onChange={(e) => upd('video_creator_url', e.target.value)} placeholder="https://" /></Field>
+              <Field label="Original video link"><input className={inp} value={d.video_source_url} onChange={(e) => upd('video_source_url', e.target.value)} placeholder="https://" /></Field>
+              <Field label="Hosted on"><select className={inp} value={d.video_platform} onChange={(e) => upd('video_platform', e.target.value)}><option value="">Not set</option><option value="youtube">YouTube</option><option value="sportytv">SportyTV site</option><option value="upload">Uploaded to OddsBora</option><option value="other">Other site</option></select></Field>
+            </div>
+            <Field label="Video caption (what the viewer is about to see)"><input className={inp} maxLength={300} value={d.video_caption} onChange={(e) => upd('video_caption', e.target.value)} /></Field>
+          </div>
+        )}
+        <div className="border-t border-slate-100 pt-3">
+          <Field label="Public correction note" hint="If a published fact was wrong, say what changed. It appears under the story with today's date and in the page data. Leave empty if nothing was corrected."><textarea className={inp} rows={2} maxLength={600} value={d.correction_note} onChange={(e) => upd('correction_note', e.target.value)} /></Field>
+          {a.corrected_at && a.correction_note && <p className="mt-1 text-[11px] text-slate-400">Correction published {fmtDateTime(a.corrected_at)}</p>}
+        </div>
       </section>
 
       <SeoPanel d={d} set={setSeo} articleId={id} savedSlug={a.slug} wasPublished={!!a.published_at} categoryName={cats.find((c) => c.id === d.category_id)?.name ?? ''}
