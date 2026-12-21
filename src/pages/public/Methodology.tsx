@@ -5,7 +5,7 @@ export default function Methodology() {
     <article className="mx-auto max-w-3xl px-4 py-8 md:py-12">
       <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">How we work</p>
       <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">How OddsBora analyses football matches</h1>
-      <p className="mt-3 text-base leading-relaxed text-slate-600">OddsBora, developed and managed by S-Sports Ventures Capital, publishes researched match analysis. This page explains in plain terms what the numbers mean, how results are counted and what no prediction can promise.</p>
+      <p className="mt-3 text-base leading-relaxed text-slate-600">OddsBora, which is owned and operated by S-Sports Ventures Capital, publishes researched match analysis. This page explains in plain terms what the numbers mean, how results are counted and what no prediction can promise.</p>
 
       <section className="mt-8">
         <h2 className="font-display text-xl font-bold text-navy-950">How a match is researched</h2>
