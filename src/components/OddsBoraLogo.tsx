@@ -29,13 +29,9 @@ export default function OddsBoraLogo({ variant = 'light' }: OddsBoraLogoProps) {
       
       {/* Modern Typography */}
       <div className="flex flex-col justify-center leading-none">
-        <div className="flex items-baseline gap-1">
-          <span className={`font-display font-bold text-xl tracking-tight ${isLight ? 'text-navy-950' : 'text-white'}`}>
-            Odds
-          </span>
-          <span className="font-display font-bold text-xl tracking-tight text-signal-green">
-            Bora
-          </span>
+        <div className="flex items-baseline">
+          <span className={`font-display font-bold text-xl tracking-tight ${isLight ? 'text-navy-950' : 'text-white'}`}>Odds</span>
+          <span className="font-display font-bold text-xl tracking-tight text-signal-green">Bora</span>
         </div>
         <span
           className={`text-[9px] font-display font-semibold uppercase tracking-[0.15em] mt-1 bg-clip-text text-transparent ${
