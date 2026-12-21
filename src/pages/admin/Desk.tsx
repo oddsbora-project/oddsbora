@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, FormEvent } from 're
 import { supabase } from '@/lib/supabase'
 import {
   Loader2, Play, RefreshCw, X, Check, Send, EyeOff, RotateCcw, AlertTriangle, Plus, Download, Archive, Trash2, Undo2,
-  ChevronDown, FileText, CheckCircle2, Radar, Sparkles, Database, Newspaper, Brain, ShieldCheck, Save, Eye, ArchiveRestore,
+  ChevronDown, FileText, CheckCircle2, Radar, Sparkles, Database, Newspaper, Brain, ShieldCheck, Save, Eye, ArchiveRestore, Pencil,
 } from 'lucide-react'
 import CapacityPanel, { useCapacity } from './desk/CapacityPanel'
 import BulkPublish from './desk/BulkPublish'
@@ -11,6 +11,7 @@ import Monitoring from './desk/Monitoring'
 import ApiFixtures from './desk/ApiFixtures'
 import TeamField from './desk/TeamField'
 import CrestFixer from './desk/CrestFixer'
+import PickEditor from './desk/PickEditor'
 
 /* ───────────── types ───────────── */
 type Vis = 'UNPUBLISHED' | 'PUBLIC' | 'MEMBERS_ONLY'
@@ -28,6 +29,8 @@ interface Rep {
   visibility: Vis; plan_level?: string; published_at: string | null; predicted_outcome: string; prob_home: number; prob_draw: number; prob_away: number
   featured_selection: string | null; featured_model_prob: number | null; featured_market_prob: number | null; markets?: unknown
   featured_odds: number | null; edge: number | null; confidence: string; risk: string
+  featured_market?: string | null; pick_source?: 'ai' | 'admin'; ai_featured_market?: string | null; ai_featured_sel?: string | null; ai_featured_selection?: string | null
+  ai_featured_model_prob?: number | null; ai_featured_odds?: number | null; pick_note?: string | null
   summary: string; editorial_summary: string | null; model_version: string; prompt_version: string | null; match: MatchRef
 }
 interface Parked { id: string; kickoff_at: string; status: string; home_score: number | null; away_score: number | null; desk_state: string; desk_state_at: string | null; home: Team; away: Team; league: { name: string } | null
@@ -108,7 +111,7 @@ function liveLabel(m: MatchRef, now: number) {
 }
 
 /* ───────────── odds fields (1X2, Over/Under 2.5, GG/NG, Double chance) ───────────── */
-const emptyOdds = { bookmaker: '', h: '', d: '', a: '', over: '', under: '', yes: '', no: '', x1: '', x2: '', x12: '' }
+const emptyOdds = { bookmaker: '', h: '', d: '', a: '', over15: '', under15: '', over: '', under: '', yes: '', no: '', x1: '', x2: '', x12: '' }
 type OddsState = typeof emptyOdds
 function OddsFields({ v, set }: { v: OddsState; set: (k: keyof OddsState) => (e: { target: { value: string } }) => void }) {
   const f = (k: keyof OddsState, ph: string) => <input inputMode="decimal" placeholder={ph} value={v[k]} onChange={set(k)} className={inp} />
@@ -116,18 +119,18 @@ function OddsFields({ v, set }: { v: OddsState; set: (k: keyof OddsState) => (e:
     <div className="space-y-3">
       <input placeholder="Bookmaker the odds came from" value={v.bookmaker} onChange={set('bookmaker')} className={inp} />
       <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Match result (1X2)</p><div className="grid grid-cols-3 gap-2">{f('h', 'Home')}{f('d', 'Draw')}{f('a', 'Away')}</div></div>
-      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Goals</p><div className="grid grid-cols-2 gap-2">{f('over', 'Over 2.5')}{f('under', 'Under 2.5')}</div></div>
+      <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Goals (all optional)</p><div className="grid grid-cols-2 gap-2">{f('over15', 'Over 1.5')}{f('under15', 'Under 1.5')}{f('over', 'Over 2.5')}{f('under', 'Under 2.5')}</div></div>
       <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Both teams to score</p><div className="grid grid-cols-2 gap-2">{f('yes', 'GG (yes)')}{f('no', 'NG (no)')}</div></div>
       <div><p className="mb-1 text-[11px] font-semibold text-slate-500">Double chance</p><div className="grid grid-cols-3 gap-2">{f('x1', '1X')}{f('x2', 'X2')}{f('x12', '12')}</div></div>
     </div>
   )
 }
-const hasOdds = (o: OddsState) => [o.h, o.d, o.a, o.over, o.under, o.yes, o.no, o.x1, o.x2, o.x12].some((x) => x.trim())
+const hasOdds = (o: OddsState) => [o.h, o.d, o.a, o.over15, o.under15, o.over, o.under, o.yes, o.no, o.x1, o.x2, o.x12].some((x) => x.trim())
 async function saveOdds(matchId: string, o: OddsState) {
   if (!hasOdds(o)) return
   if (!o.bookmaker.trim()) throw new Error('Name the bookmaker the odds came from.')
   const { error } = await supabase.rpc('admin_set_odds', {
-    p_match: matchId, p_bookmaker: o.bookmaker, p_home: num(o.h), p_draw: num(o.d), p_away: num(o.a), p_over: num(o.over), p_under: num(o.under),
+    p_match: matchId, p_bookmaker: o.bookmaker, p_home: num(o.h), p_draw: num(o.d), p_away: num(o.a), p_over: num(o.over), p_under: num(o.under), p_over15: num(o.over15), p_under15: num(o.under15),
     p_yes: num(o.yes), p_no: num(o.no), p_dc_1x: num(o.x1), p_dc_x2: num(o.x2), p_dc_12: num(o.x12),
   })
   if (error) throw new Error('Odds were rejected: ' + error.message)
@@ -158,7 +161,7 @@ export default function Desk() {
   const load = useCallback(async () => {
     const [j, r, pk, ua, u, p, hb] = await Promise.all([
       supabase.from('analysis_jobs').select(`id, match_id, status, stage, progress, attempts, max_attempts, last_error, created_at, updated_at, is_reanalysis, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(40),
-      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, plan_level, markets, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
+      supabase.from('analysis_reports').select(`id, match_id, version, is_current, review_status, review_flags, visibility, plan_level, markets, published_at, predicted_outcome, prob_home, prob_draw, prob_away, featured_market, featured_selection, featured_model_prob, featured_market_prob, featured_odds, edge, pick_source, ai_featured_market, ai_featured_sel, ai_featured_selection, ai_featured_model_prob, ai_featured_odds, pick_note, confidence, risk, summary, editorial_summary, model_version, prompt_version, ${MATCH_SEL}`).order('created_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, status, home_score, away_score, desk_state, desk_state_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id, visibility, published_at, featured_selection), predictions(settlement_result, report_id)').neq('desk_state', 'active').order('desk_state_at', { ascending: false }).limit(150),
       supabase.from('matches').select('id, kickoff_at, home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url), league:leagues(name), analysis_reports(id), analysis_jobs(id)').eq('desk_state', 'active').eq('status', 'SCHEDULED').gt('kickoff_at', new Date().toISOString()).order('kickoff_at').limit(60),
       supabase.rpc('admin_engine_usage'),
@@ -405,7 +408,7 @@ function PipelineCard({ j, now, engine, onChange, say }: { j: Job; now: number; 
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 {pr.facts !== undefined && <Pill tone={pr.facts ? 'green' : 'amber'}>{pr.facts ? `Stats found: ${(pr.sections as string[] | undefined)?.length ?? 0} sections` : 'No verified stats'}</Pill>}
                 {typeof pr.headlines === 'number' && <Pill tone={pr.headlines ? 'green' : 'slate'}>{pr.headlines} news headlines</Pill>}
-                {Array.isArray(pr.odds_markets) && <Pill tone={(pr.odds_markets as string[]).length ? 'green' : 'amber'}>{(pr.odds_markets as string[]).length ? `Odds: ${(pr.odds_markets as string[]).length} markets` : 'No odds'}</Pill>}
+                {Array.isArray(pr.odds_markets) && <Pill tone={(pr.odds_markets as string[]).length ? 'green' : 'slate'}>{(pr.odds_markets as string[]).length ? `Odds: ${(pr.odds_markets as string[]).length} markets` : 'Odds: N/A'}</Pill>}
                 {typeof pr.model === 'string' && <Pill tone="violet">{pr.model}</Pill>}
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
@@ -480,11 +483,12 @@ function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc })
     <div className="dk-rise rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5">
       <div className="flex flex-wrap items-center gap-2"><Fixture m={r.match} /><Pill tone={approved ? 'green' : r.review_status === 'review_required' ? 'amber' : 'slate'}>{approved ? 'approved' : r.review_status.replace('_', ' ')}</Pill></div>
       <p className="mt-0.5 text-xs text-slate-400">{r.match.league?.name} · {fmt(r.match.kickoff_at)} · version {r.version} · {r.prompt_version ?? ''}</p>
-      {r.review_flags?.length > 0 && <ul className="mt-3 space-y-1">{r.review_flags.map((f, i) => <li key={i} className="flex gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{f}</li>)}</ul>}
+      {r.review_flags?.length > 0 && <ul className="mt-3 space-y-1">{r.review_flags.map((f, i) => <li key={i} className={`flex gap-2 rounded-lg px-2.5 py-1.5 text-xs ${f.startsWith('ODDS_NA') ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-800'}`}><AlertTriangle size={13} className="mt-0.5 shrink-0" />{f}</li>)}</ul>}
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[['Home', r.prob_home], ['Draw', r.prob_draw], ['Away', r.prob_away]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-slate-50 py-2"><p className="text-[11px] text-slate-400">{l}</p><p className="font-display text-lg font-bold text-slate-900">{v}%</p></div>)}
       </div>
-      <p className="mt-3 text-sm text-slate-700">{r.featured_selection ? <>Featured pick: <b className="text-emerald-700">{r.featured_selection}</b> · model {r.featured_model_prob}% vs market {r.featured_market_prob}% · edge {r.edge} pts · odds {r.featured_odds}</> : 'No odds were available, so there is no featured pick and no edge.'}</p>
+      <PickEditor r={r} busy={busy} rpc={rpc} />
+      {r.featured_selection && r.edge != null && <p className="mt-1 text-xs text-slate-500">Edge {r.edge} points against the bookmaker's {r.featured_market_prob}%.</p>}
       <p className="text-xs text-slate-400">Confidence {r.confidence.toLowerCase()} · risk {r.risk.toLowerCase().replace('_', ' ')}</p>
       <DecisionBox markets={r.markets} confidence={r.confidence} />
 
@@ -505,7 +509,7 @@ function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc })
           <select value={vis} onChange={(e) => setVis(e.target.value as 'rada' | 'shika' | 'mzito')} className={`${inp} !w-auto`}>
             <option value="rada">RADA (free, max 2 a day)</option><option value="shika">SHIKA (paid members)</option><option value="mzito">MZITO (top plan only)</option>
           </select>
-          <button disabled={!!busy} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis === 'rada' ? 'PUBLIC' : 'MEMBERS_ONLY', p_publish_at: null, p_plan_level: vis }, 'Published.')} className={bGreen}><Send size={13} /> Publish now</button>
+          <button disabled={!!busy || !r.featured_selection} title={r.featured_selection ? undefined : 'Choose a final pick first'} onClick={() => rpc('pb' + r.id, 'admin_publish_report', { p_report: r.id, p_visibility: vis === 'rada' ? 'PUBLIC' : 'MEMBERS_ONLY', p_publish_at: null, p_plan_level: vis }, 'Published.')} className={bGreen}><Send size={13} /> Publish now</button>
         </div>
       )}
     </div>
@@ -515,6 +519,7 @@ function ReviewCard({ r, busy, rpc }: { r: Rep; busy: string | null; rpc: Rpc })
 /* ───────────── published row ───────────── */
 function LiveRow({ r, result, now, busy, rpc, compact }: { r: Rep; result?: string; now: number; busy: string | null; rpc: Rpc; compact?: boolean }) {
   const [read, setRead] = useState(false)
+  const [pe, setPe] = useState(false)
   const hiddenNow = r.visibility === 'UNPUBLISHED'
   return (
     <div className="dk-rise rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-4">
@@ -525,6 +530,7 @@ function LiveRow({ r, result, now, busy, rpc, compact }: { r: Rep; result?: stri
       <p className="mt-1 text-xs text-slate-500">{r.match.league?.name} · {fmt(r.match.kickoff_at)}{r.featured_selection ? <> · pick <b className="text-slate-700">{r.featured_selection}</b></> : ''}</p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <button onClick={() => setRead((x) => !x)} className={bGhost}><Eye size={12} /> {read ? 'Close' : 'Read'}</button>
+        {!DONE.includes(r.match.status) && <button onClick={() => setPe((x) => !x)} className={bGhost}><Pencil size={12} /> Pick</button>}
         {hiddenNow ? (
           <>
             <button disabled={!!busy} onClick={() => rpc('rp' + r.id, 'admin_republish_report', { p_report: r.id, p_visibility: 'PUBLIC', p_plan_level: 'rada' }, 'Republished to RADA.')} className={bGreen}><Send size={12} /> Republish (RADA)</button>
@@ -543,6 +549,7 @@ function LiveRow({ r, result, now, busy, rpc, compact }: { r: Rep; result?: stri
         <button disabled={!!busy} onClick={() => rpc('ar' + r.id, 'admin_set_desk_state', { p_match: r.match_id, p_state: 'archived' }, 'Archived.')} className={bGhost}><Archive size={12} /> Archive</button>
         <button disabled={!!busy} onClick={() => { if (window.confirm('Move this match to the trash? It is hidden from the whole site.')) rpc('tr' + r.id, 'admin_set_desk_state', { p_match: r.match_id, p_state: 'trashed' }, 'Moved to the trash.') }} className={bRed}><Trash2 size={12} /></button>
       </div>
+      {pe && <PickEditor r={r} busy={busy} rpc={rpc} />}
       {read && <div className="mt-3"><Reader reportId={r.id} /></div>}
     </div>
   )
@@ -657,7 +664,7 @@ function ProviderFixtures({ engine, onDone }: { engine: (a: string, id?: string,
       const r = data as { loaded?: boolean; reason?: string; extra_note?: string | null; bookmakers?: number; pick?: { title: string; h2h: { home: number; draw: number; away: number }; totals: { over: number; under: number } | null; btts: { yes: number; no: number } | null; dc: { x1: number; x2: number; x12: number } | null } }
       if (!r.loaded || !r.pick) { setNote({ ok: false, text: (r.reason ?? 'No odds were found for this match.') + ' You can still type the odds in below.' }); return }
       const p = r.pick; const t = (n?: number) => (n == null ? '' : String(n))
-      setOdds({ bookmaker: p.title, h: t(p.h2h.home), d: t(p.h2h.draw), a: t(p.h2h.away), over: t(p.totals?.over), under: t(p.totals?.under), yes: t(p.btts?.yes), no: t(p.btts?.no), x1: t(p.dc?.x1), x2: t(p.dc?.x2), x12: t(p.dc?.x12) })
+      setOdds({ bookmaker: p.title, over15: '', under15: '', h: t(p.h2h.home), d: t(p.h2h.draw), a: t(p.h2h.away), over: t(p.totals?.over), under: t(p.totals?.under), yes: t(p.btts?.yes), no: t(p.btts?.no), x1: t(p.dc?.x1), x2: t(p.dc?.x2), x12: t(p.dc?.x12) })
       const have = ['1X2', p.totals && 'over/under', p.btts && 'GG/NG', p.dc && 'double chance'].filter(Boolean).join(', ')
       setNote({ ok: true, text: `Loaded ${p.title} prices (${have}) from ${r.bookmakers} bookmakers. Check them, then import.${r.extra_note ? ' ' + r.extra_note : ''}` })
     } catch (e) { setNote({ ok: false, text: (e as Error).message + ' You can still type the odds in below.' }) }
