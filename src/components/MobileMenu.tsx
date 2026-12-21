@@ -136,6 +136,8 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
               </span>
             ))}
           </div>
+
+          <p className="px-5 pb-3 text-center text-[10px] leading-relaxed text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
         </div>
       </div>
     </div>
