@@ -2,7 +2,7 @@ export type ConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW'
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'VERY_HIGH' | 'INSUFFICIENT_DATA'
 export type SignalStatus = 'VALUE_SIGNAL' | 'NEUTRAL' | 'NO_EDGE' | 'WAIT' | 'HIGH_RISK' | 'INSUFFICIENT_DATA'
 export type MatchStatus = 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'CANCELLED'
-export type MarketType = 'MATCH_WINNER' | 'OVER_UNDER_2_5' | 'BTTS' | 'DOUBLE_CHANCE' | 'DRAW_NO_BET'
+export type MarketType = 'MATCH_WINNER' | 'OVER_UNDER_1_5' | 'OVER_UNDER_2_5' | 'BTTS' | 'DOUBLE_CHANCE' | 'DRAW_NO_BET'
 export type SettlementResult = 'PENDING' | 'WON' | 'LOST' | 'VOID'
 
 export interface Team {
