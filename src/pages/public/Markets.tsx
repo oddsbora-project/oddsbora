@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth-context'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
@@ -419,6 +420,7 @@ export default function Markets() {
   const [error, setError] = useState<string | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const { isAdmin } = useRole()
+  const { user } = useAuth()
   const tick = useLiveTick(['analysis_reports', 'matches', 'predictions'])
 
   // Fetch the selected day plus three days either side, so the date strip can show where analyses exist.
@@ -643,7 +645,8 @@ export default function Markets() {
         </div>
       )}
 
-      {!isTop && !isLoading && (
+      {/* Plans are only shown after sign-in, never to visitors browsing the markets. */}
+      {!!user && !isTop && !isLoading && (
         <div className="mt-5 rounded-2xl bg-navy-950 text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
             <p className="font-display font-bold">
