@@ -61,9 +61,12 @@ export function SocialHandles({ onDark = false }: { onDark?: boolean }) {
   const grid = onDark
     ? 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:719px)]:flex [@media(max-height:719px)]:justify-between'
     : 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:769px)]:flex [@media(max-height:769px)]:justify-between'
+  // Menu order: WhatsApp, X, Facebook, YouTube (the other layouts keep the order of SOCIALS).
+  const order: Social['key'][] = ['whatsapp', 'x', 'facebook', 'youtube']
+  const ordered = order.map((k) => SOCIALS.find((x) => x.key === k)).filter((x): x is Social => !!x)
   return (
     <div className={grid}>
-      {SOCIALS.map((s) => (
+      {ordered.map((s) => (
         <a key={s.key} href={s.url} {...ext} aria-label={`OddsBora on ${s.name}: ${s.handle}`} className="group flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition duration-200 group-hover:-translate-y-0.5 group-active:scale-95"
             style={{ backgroundColor: s.color, boxShadow: onDark && s.key === 'x' ? '0 0 0 1px rgba(255,255,255,.35)' : undefined }}>
