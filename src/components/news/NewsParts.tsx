@@ -18,7 +18,7 @@ function DefaultCover({ label }: { label?: string }) {
       <g transform="translate(640 330)" textAnchor="middle">
         <rect x="-44" y="-96" width="88" height="88" rx="22" fill="#22c55e" fillOpacity="0.16" stroke="#22c55e" strokeOpacity="0.5" strokeWidth="3" />
         <path d="M-26 -52 H-12 L-4 -76 L8 -30 L16 -52 H26" fill="none" stroke="#22c55e" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <text y="62" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" fontWeight="800" fontSize="64" fill="#ffffff">Odds <tspan fill="#22c55e">Bora</tspan></text>
+        <text y="62" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" fontWeight="800" fontSize="64" fill="#ffffff">Odds<tspan fill="#22c55e">Bora</tspan></text>
         <text y="108" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif" fontWeight="600" fontSize="22" letterSpacing="6" fill="#67e8f9" fillOpacity="0.85">{(label || 'AI SPORTS INTELLIGENCE').toUpperCase()}</text>
       </g>
     </svg>
