@@ -78,7 +78,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center justify-between gap-3 border-b border-white/5 px-5 py-1 text-[14px] font-semibold text-white transition-all duration-300 ease-out hover:bg-white/5"
+                  className="group flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] text-[14px] font-semibold text-white transition-all duration-300 ease-out hover:bg-white/5"
                   style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
                   <span className="flex items-center gap-3">
@@ -92,7 +92,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
               )
             })}
             {isAdmin && (
-              <Link to="/admin" onClick={onClose} className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-1 text-[14px] font-semibold text-signal-yellow">
+              <Link to="/admin" onClick={onClose} className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] text-[14px] font-semibold text-signal-yellow">
                 <span className="flex items-center gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-signal-yellow/10"><ShieldCheck size={16} /></span>
                   Admin area
@@ -102,24 +102,25 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
             )}
           </div>
 
-          {/* anchored to the bottom, so on a taller phone the spare room sits between the links and this block */}
-          <div className="mt-auto space-y-2.5 pt-3 pb-2.5">
-            <div className="flex items-center justify-between gap-3 px-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Follow OddsBora</p>
-              <SocialRow size={30} onDark />
-            </div>
+          <div className="pt-3">
             <MenuLegal onClose={onClose} onDark />
-            <div className="flex items-center justify-between gap-3 px-5">
-              <p className="text-[10px] leading-snug text-white/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
-              <Link to="/delete-account" onClick={onClose} className="inline-flex shrink-0 items-center gap-1 text-[11px] text-red-400/70 hover:text-red-400 transition-colors">
-                <Trash2 size={11} /> Delete account
-              </Link>
-            </div>
+          </div>
+
+          <div className="px-5 pt-3">
+            <p className="pb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Follow OddsBora</p>
+            <SocialRow size={32} onDark className="w-full justify-between" />
+          </div>
+
+          <div className="mt-auto flex items-center justify-between gap-3 px-5 pt-3 pb-2.5">
+            <p className="text-[10px] leading-snug text-white/40">© 2026 S-Sports Ventures Capital</p>
+            <Link to="/delete-account" onClick={onClose} className="inline-flex shrink-0 items-center gap-1 text-[11px] text-red-400/70 hover:text-red-400 transition-colors">
+              <Trash2 size={11} /> Delete account
+            </Link>
           </div>
         </nav>
 
         <div className="border-t border-white/10 relative bg-navy-900">
-          <button onClick={() => { onClose(); signOut() }} className="menu-item-dark w-full text-left !py-2">
+          <button onClick={() => { onClose(); signOut() }} className="menu-item-dark w-full text-left !py-1">
             <span className="flex items-center gap-3">
               <span className="menu-icon-chip bg-white/5">
                 <LogOut size={18} />
