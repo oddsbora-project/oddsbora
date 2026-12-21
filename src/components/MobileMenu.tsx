@@ -68,7 +68,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1.5 [@media(min-height:880px)]:py-2.5 [@media(max-height:831px)]:py-0.5 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
+                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1.5 [@media(min-height:880px)]:py-2.5 [@media(max-height:831px)]:py-1 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
                   style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
                   <span className="flex items-center gap-3">
