@@ -14,7 +14,7 @@ interface Centre {
   series: { rn: number; cum: number }[]
 }
 
-const MARKET: Record<string, string> = { MATCH_WINNER: 'Match winner', OVER_UNDER_2_5: 'Over/Under 2.5', BTTS: 'Both teams to score', DOUBLE_CHANCE: 'Double chance', DRAW_NO_BET: 'Draw no bet' }
+const MARKET: Record<string, string> = { MATCH_WINNER: 'Match winner', OVER_UNDER_1_5: 'Over/Under 1.5', OVER_UNDER_2_5: 'Over/Under 2.5', BTTS: 'Both teams to score', DOUBLE_CHANCE: 'Double chance', DRAW_NO_BET: 'Draw no bet' }
 const pct = (w: number, n: number) => (n > 0 ? `${Math.round((w / n) * 1000) / 10}%` : '—')
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
