@@ -93,7 +93,7 @@ export default function TermsOfService() {
       intro={
         <>
           These Terms of Service ('Terms') govern your access to and use of OddsBora (the 'Service'). The Service is
-          developed, owned and managed by <Brand />, a company with interests in sports, media and digital media ('OddsBora', 'we', 'us'). By creating an account or
+          owned and operated by <Brand /> ('OddsBora', 'we', 'us'), a company that operates digital platforms, with interests in sports news, sports activities and digital media. By creating an account or
           using the Service, you agree to be bound by these Terms. Please read them carefully.
         </>
       }
@@ -295,7 +295,7 @@ export default function TermsOfService() {
 
       <H2 id="contact">17. Contact</H2>
       <P>
-        OddsBora is developed and managed by <Brand />, a company with interests in sports, media and digital media. We operate remotely and do not publish a physical address. Questions about these Terms can be sent to{' '}
+        OddsBora is owned and operated by <Brand />. We operate remotely and do not publish a physical address. Questions about these Terms can be sent to{' '}
         <a href="mailto:terms@oddsbora.co.ke" className="text-signal-green font-semibold hover:underline">
           terms@oddsbora.co.ke
         </a>
