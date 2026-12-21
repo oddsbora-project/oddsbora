@@ -81,10 +81,10 @@ export function shareLinks(url: string, title: string) {
 
 export const STATUS_LABEL: Record<string, string> = {
   DRAFT: 'Draft', MEDIA_PROCESSING: 'Processing media', RESEARCH_QUEUED: 'Queued', RESEARCHING: 'Researching', GENERATING: 'Writing',
-  VALIDATING: 'Fact-checking', REVIEW_REQUIRED: 'Needs review', APPROVED: 'Approved', SCHEDULED: 'Scheduled', PUBLISHED: 'Published', FAILED: 'Failed', ARCHIVED: 'Archived', TRASHED: 'In Trash',
+  VALIDATING: 'Fact-checking', REVIEW_REQUIRED: 'Needs review', APPROVED: 'Approved', SCHEDULED: 'Scheduled', PUBLISHED: 'Published', FAILED: 'Failed', ARCHIVED: 'Archived',
 }
 export const STATUS_TONE: Record<string, string> = {
   DRAFT: 'bg-slate-100 text-slate-600', MEDIA_PROCESSING: 'bg-sky-50 text-sky-700', RESEARCH_QUEUED: 'bg-sky-50 text-sky-700', RESEARCHING: 'bg-sky-50 text-sky-700',
   GENERATING: 'bg-sky-50 text-sky-700', VALIDATING: 'bg-sky-50 text-sky-700', REVIEW_REQUIRED: 'bg-amber-50 text-amber-700', APPROVED: 'bg-violet-50 text-violet-700',
-  SCHEDULED: 'bg-violet-50 text-violet-700', PUBLISHED: 'bg-emerald-50 text-emerald-700', FAILED: 'bg-red-50 text-red-700', ARCHIVED: 'bg-slate-100 text-slate-500', TRASHED: 'bg-red-50 text-red-700',
+  SCHEDULED: 'bg-violet-50 text-violet-700', PUBLISHED: 'bg-emerald-50 text-emerald-700', FAILED: 'bg-red-50 text-red-700', ARCHIVED: 'bg-slate-100 text-slate-500',
 }
