@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/lib/useRole'
 import { useAuth } from '@/lib/auth-context'
-import { SocialRow } from '@/components/SocialLinks'
+import { SocialHandles } from '@/components/SocialLinks'
 import OddsBoraLogo from '@/components/OddsBoraLogo'
 import MenuLegal from '@/components/MenuLegal'
 
@@ -69,7 +69,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
           </button>
         </div>
 
-        <nav className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <nav className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-2">
           <div>
             {[...MENU_ITEMS, ...INFO_ITEMS.map((i) => ({ ...i, bg: 'bg-white/5', fg: 'text-white/50' }))].map((item, i) => {
               const Icon = item.icon
@@ -78,7 +78,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] text-[14px] font-semibold text-white transition-all duration-300 ease-out hover:bg-white/5"
+                  className="group flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] [@media(min-height:880px)]:py-[7px] [@media(max-height:771px)]:py-0 text-[14px] font-semibold text-white transition-all duration-300 ease-out hover:bg-white/5"
                   style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
                   <span className="flex items-center gap-3">
@@ -92,7 +92,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
               )
             })}
             {isAdmin && (
-              <Link to="/admin" onClick={onClose} className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] text-[14px] font-semibold text-signal-yellow">
+              <Link to="/admin" onClick={onClose} className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-[3px] [@media(min-height:880px)]:py-[7px] [@media(max-height:771px)]:py-0 text-[14px] font-semibold text-signal-yellow">
                 <span className="flex items-center gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-signal-yellow/10"><ShieldCheck size={16} /></span>
                   Admin area
@@ -108,7 +108,7 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
 
           <div className="px-5 pt-3">
             <p className="pb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Follow OddsBora</p>
-            <SocialRow size={32} onDark className="w-full justify-between" />
+            <SocialHandles onDark />
           </div>
 
           <div className="mt-auto flex items-center justify-between gap-3 px-5 pt-3 pb-2.5">
