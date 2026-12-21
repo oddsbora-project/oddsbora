@@ -6,7 +6,7 @@ export interface Category { id: string; slug: string; name: string; kind: string
 export interface Article {
   id: string; slug: string | null; headline: string; subtitle: string | null; excerpt: string | null; content: string
   category_id: string | null; competition: string | null; author_name: string; status: string; workflow: string | null
-  featured_image_url: string | null; featured_image_alt: string | null; media_type: 'none' | 'image' | 'video' | 'youtube'
+  featured_image_url: string | null; featured_image_alt: string | null; media_type: 'none' | 'image' | 'video' | 'youtube' | 'external_video'
   video_url: string | null; youtube_video_id: string | null; tags: string[]
   published_at: string | null; scheduled_at: string | null; created_at: string; updated_at: string; last_material_update_at: string | null
   view_count: number; unique_readers: number; like_count: number; comment_count: number
@@ -14,10 +14,19 @@ export interface Article {
   seo_keyword: string | null; seo_related: string[]; seo_intent: string | null; og_title: string | null; og_description: string | null; og_image_url: string | null
   noindex: boolean; image_caption: string | null; image_credit: string | null
   image_focal_x?: number; image_focal_y?: number
+  media_rights?: MediaRights; credit_status?: 'none' | 'verified' | 'needs_review'
+  video_title?: string | null; video_creator?: string | null; video_creator_url?: string | null; video_platform?: 'youtube' | 'sportytv' | 'upload' | 'other' | null
+  video_source_url?: string | null; video_published_at?: string | null; video_caption?: string | null
+  correction_note?: string | null; corrected_at?: string | null
+}
+export type MediaRights = 'owned' | 'licensed' | 'permission_granted' | 'embedded_platform_terms' | 'awaiting_verification'
+export const RIGHTS_LABEL: Record<MediaRights, string> = {
+  owned: 'Owned by OddsBora', licensed: 'Licensed', permission_granted: 'Permission granted',
+  embedded_platform_terms: 'Embedded under platform terms', awaiting_verification: 'Awaiting verification',
 }
 export interface Source { id: string; publisher: string | null; source_title: string | null; source_url: string; published_at: string | null }
 
-export const ARTICLE_COLS = 'id, slug, headline, subtitle, excerpt, content, category_id, competition, author_name, status, workflow, featured_image_url, featured_image_alt, media_type, video_url, youtube_video_id, tags, published_at, scheduled_at, created_at, updated_at, last_material_update_at, view_count, unique_readers, like_count, comment_count, is_featured, is_trending, reading_time, seo_title, seo_description, seo_keyword, seo_related, seo_intent, og_title, og_description, og_image_url, noindex, image_caption, image_credit, image_focal_x, image_focal_y'
+export const ARTICLE_COLS = 'id, slug, headline, subtitle, excerpt, content, category_id, competition, author_name, status, workflow, featured_image_url, featured_image_alt, media_type, video_url, youtube_video_id, tags, published_at, scheduled_at, created_at, updated_at, last_material_update_at, view_count, unique_readers, like_count, comment_count, is_featured, is_trending, reading_time, seo_title, seo_description, seo_keyword, seo_related, seo_intent, og_title, og_description, og_image_url, noindex, image_caption, image_credit, image_focal_x, image_focal_y, media_rights, credit_status, video_title, video_creator, video_creator_url, video_platform, video_source_url, video_published_at, video_caption, correction_note, corrected_at'
 
 const TZ = 'Africa/Nairobi'
 export const fmtDate = (iso?: string | null) => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso)) : ''
@@ -88,3 +97,12 @@ export const STATUS_TONE: Record<string, string> = {
   GENERATING: 'bg-sky-50 text-sky-700', VALIDATING: 'bg-sky-50 text-sky-700', REVIEW_REQUIRED: 'bg-amber-50 text-amber-700', APPROVED: 'bg-violet-50 text-violet-700',
   SCHEDULED: 'bg-violet-50 text-violet-700', PUBLISHED: 'bg-emerald-50 text-emerald-700', FAILED: 'bg-red-50 text-red-700', ARCHIVED: 'bg-slate-100 text-slate-500',
 }
+
+/** Job stages shown to editors, in pipeline order. */
+export const STAGE_LABEL: Record<string, string> = {
+  queued: 'Queued', research: 'Researching', write: 'Writing', media: 'Processing media', validate: 'Verifying sources', done: 'Awaiting editorial review',
+}
+export const PLATFORM_LABEL: Record<string, string> = { youtube: 'YouTube', sportytv: 'SportyTV', upload: 'Uploaded to OddsBora', other: 'the original site' }
+/** "Photo: X" without doubling a prefix the editor already typed. */
+export const creditLine = (credit: string, kind = 'Photo') => /^(photo|image|video|source|credit|footage)\b/i.test(credit.trim()) ? credit.trim() : `${kind}: ${credit.trim()}`
+export const wordCount = (text: string) => (text.trim().match(/\S+/g) ?? []).length
