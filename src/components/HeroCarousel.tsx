@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-// The 3D logo slide has been removed from here
+// Both slides are 5:4 artwork (1536 x 1229). The slide area uses that same ratio, so its height always
+// follows its width and the picture fills it exactly: no letterboxing, no empty bands above or below.
 const SLIDES = [
   {
     image: '/hero/oddsbora-hero-1.jpg',
@@ -31,76 +32,66 @@ export default function HeroCarousel() {
     return () => clearInterval(timer)
   }, [])
 
-  const nextSlide = () => {
-    setCurrentSlide((prev) => (prev + 1) % SLIDES.length)
-  }
-
-  const prevSlide = () => {
-    setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)
-  }
+  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % SLIDES.length)
+  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)
 
   const currentData = SLIDES[currentSlide]
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto fade-up">
-      
-      {/* Image Carousel Container */}
-      <div className={`relative rounded-2xl border border-black/10 bg-white overflow-hidden shadow-xl ${currentData.glowClass} transition-all duration-500`}>
-        
-        {/* Slides Wrapper */}
-        <div className="relative w-full h-[40vh] min-h-[300px] max-h-[450px] md:h-[50vh] md:min-h-[400px] md:max-h-[550px] overflow-hidden bg-navy-950 flex items-center justify-center">
-          
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white/5 via-transparent to-transparent pointer-events-none" />
+    <div className="flex flex-col gap-5 w-full max-w-2xl mx-auto fade-up">
 
-          {SLIDES.map((slide, index) => (
-            <img
-              key={slide.image}
-              src={slide.image}
-              alt={slide.title}
-              className={`absolute inset-0 w-full h-full object-contain transition-all duration-700 ease-out ${
-                index === currentSlide ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
-              }`}
-            />
-          ))}
-          
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30 pointer-events-none" />
+      {/* Slides: the box takes the artwork's own 5:4 shape, so there is no fixed height to leave black bars */}
+      <div className={`relative w-full overflow-hidden rounded-[20px] bg-navy-950 shadow-xl ${currentData.glowClass} transition-all duration-500`} style={{ aspectRatio: '1536 / 1229' }}>
+        {SLIDES.map((slide, index) => (
+          <img
+            key={slide.image}
+            src={slide.image}
+            alt={slide.title}
+            width={1536}
+            height={1229}
+            loading={index === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+            className={`absolute inset-0 block h-full w-full object-cover object-center transition-opacity duration-700 ease-out ${
+              index === currentSlide ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ))}
 
-          {/* Navigation Arrows */}
-          <button 
+        {/* Controls sit together in the empty bottom-centre of both slides, clear of the artwork's text */}
+        <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/35 px-2 py-1.5 backdrop-blur-md">
+          <button
             onClick={prevSlide}
-            className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white hover:bg-white/40 transition z-10"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
             aria-label="Previous slide"
           >
-            <ChevronLeft size={24} />
+            <ChevronLeft size={18} />
           </button>
-          <button 
-            onClick={nextSlide}
-            className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white hover:bg-white/40 transition z-10"
-            aria-label="Next slide"
-          >
-            <ChevronRight size={24} />
-          </button>
-
-          {/* Pagination Dots */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-10">
+          <div className="flex items-center gap-1.5">
             {SLIDES.map((_, index) => (
               <button
                 key={index}
                 onClick={() => setCurrentSlide(index)}
-                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
-                  index === currentSlide ? 'bg-signal-green w-6' : 'bg-white/50 hover:bg-white/80'
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  index === currentSlide ? 'w-5 bg-signal-green' : 'w-2 bg-white/60 hover:bg-white/90'
                 }`}
                 aria-label={`Go to slide ${index + 1}`}
               />
             ))}
           </div>
+          <button
+            onClick={nextSlide}
+            className="flex h-7 w-7 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
+            aria-label="Next slide"
+          >
+            <ChevronRight size={18} />
+          </button>
         </div>
       </div>
 
       {/* Rich Description Section */}
       <div className="bg-white rounded-2xl border border-black/10 p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col gap-4">
-          
+
           <div className="flex items-center gap-3">
             <span className="text-signal-green text-xs font-mono uppercase tracking-widest bg-signal-green/10 px-3 py-1 rounded-full border border-signal-green/20">
               {currentData.tag}
@@ -123,8 +114,8 @@ export default function HeroCarousel() {
           </p>
 
           <div className="mt-2">
-            <a 
-              href="/how-it-works" 
+            <a
+              href="/how-it-works"
               className="inline-flex items-center gap-2 text-sm font-semibold text-signal-green hover:text-signal-green/80 transition"
             >
               Learn more about our methodology <ChevronRight size={16} />
@@ -132,7 +123,7 @@ export default function HeroCarousel() {
           </div>
         </div>
       </div>
-      
+
     </div>
   )
 }
