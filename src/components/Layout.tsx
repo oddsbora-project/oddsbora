@@ -71,6 +71,7 @@ export default function Layout() {
         OddsBora is a sports analytics platform, not a bookmaker. It does not guarantee outcomes or profits.
         <span className="mb-2 block"><Link to="/about" className="hover:text-navy-950 transition">About</Link> · <Link to="/methodology" className="hover:text-navy-950 transition">Methodology</Link> · <Link to="/editorial-policy" className="hover:text-navy-950 transition">Editorial policy</Link></span>
         18+ only. <Link to="/responsible-use" className="underline hover:text-navy-950 transition">Responsible use</Link>
+        <span className="mt-2 block">© 2026 S-Sports Ventures Capital. All rights reserved. OddsBora is developed and managed by S-Sports Ventures Capital.</span>
       </footer>
 
       <PublicBottomNav onMenuClick={() => setMenuOpen(true)} />
