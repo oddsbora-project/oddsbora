@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, BookOpenCheck, ChevronDown, Crown, Database, Eye, Gauge, Newspaper, Scale, ShieldCheck, Sparkles, Target, UserCheck, XCircle, CheckCircle2, Mail } from 'lucide-react'
+import { ArrowRight, BarChart3, BookOpenCheck, ChevronDown, Database, Eye, Gauge, Newspaper, Scale, ShieldCheck, Sparkles, Target, UserCheck, XCircle, CheckCircle2, Mail } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useLiveTick } from '@/lib/live'
 
@@ -183,37 +183,6 @@ export default function About() {
               </div>
             </Reveal>
           ))}
-        </div>
-      </section>
-
-      {/* plans */}
-      <section>
-        <Reveal><h2 className="mb-3 font-display text-xl font-bold text-navy-950">Two ways to follow along</h2></Reveal>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Reveal>
-            <div className="h-full rounded-2xl border border-black/10 bg-white p-4 shadow-sm">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">BORA OPEN</p>
-              <p className="font-display text-2xl font-bold text-navy-950">Free</p>
-              <ul className="mt-2 space-y-1.5 text-sm text-slate-600">
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" />Up to 3 matches a day</li>
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" />The full intelligence report for each one</li>
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" />The public track record</li>
-              </ul>
-            </div>
-          </Reveal>
-          <Reveal delay={80}>
-            <div className="relative h-full overflow-hidden rounded-2xl bg-navy-950 p-4 text-white shadow-md">
-              <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-signal-green/30 blur-[40px]" />
-              <p className="relative flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-signal-green"><Crown size={13} /> BORA EDGE</p>
-              <p className="relative font-display text-2xl font-bold">KSh 59 <span className="text-sm font-medium text-white/60">/ 7 days</span></p>
-              <ul className="relative mt-2 space-y-1.5 text-sm text-white/75">
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-signal-green" />Up to 6 matches a day</li>
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-signal-green" />The members-only archive</li>
-                <li className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-signal-green" />Everything in BORA OPEN</li>
-              </ul>
-              <Link to="/subscription" className="relative mt-3 inline-flex items-center gap-1.5 rounded-full bg-signal-green px-4 py-2 text-sm font-semibold text-navy-950">See BORA EDGE <ArrowRight size={14} /></Link>
-            </div>
-          </Reveal>
         </div>
       </section>
 
