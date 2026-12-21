@@ -10,7 +10,7 @@
  *   - marks private pages noindex and returns 404 for unknown URLs and unpublished articles
  * It only reads published data through the public Supabase API (the same access any visitor has).
  */
-import { DEFAULT_OG_IMAGE, PUBLIC_PAGES, RETIRED, SITE_NAME, SITE_URL, isNoindex, normalisePath, organizationJsonLd } from '../src/lib/seoRoutes.ts'
+import { DEFAULT_OG_IMAGE, PUBLIC_PAGES, RETIRED, SITE_NAME, SITE_URL, isNoindex, normalisePath, organizationJsonLd, pageJsonLd } from '../src/lib/seoRoutes.ts'
 
 interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; SUPABASE_URL: string; SUPABASE_ANON_KEY: string }
 
@@ -68,7 +68,7 @@ async function sitemap(env: Env, kind: string): Promise<Response> {
     return xml(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
       ['pages', 'articles', 'news'].map((k) => `  <sitemap><loc>${SITE_URL}/sitemap-${k}.xml</loc></sitemap>\n`).join('') + `</sitemapindex>\n`)
   }
-  if (kind === 'pages') return xml(urlset(Object.keys(PUBLIC_PAGES).map((p) => `  <url><loc>${SITE_URL}${p === '/' ? '/' : p}</loc></url>\n`).join('')))
+  if (kind === 'pages') return xml(urlset(Object.entries(PUBLIC_PAGES).map(([p, pg]) => `  <url><loc>${SITE_URL}${p === '/' ? '/' : p}</loc>${pg.modified ? `<lastmod>${pg.modified}</lastmod>` : ''}</url>\n`).join('')))
   const sinceNews = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 2 * 86400_000).toISOString()
   const rows = await sb<Art>(env, `news_articles?select=id,slug,headline,published_at,last_material_update_at,updated_at&status=eq.PUBLISHED&published_at=lte.${nowIso()}&noindex=eq.false${kind === 'news' ? `&published_at=gte.${sinceNews}` : ''}&order=published_at.desc&limit=1000`)
   if (kind === 'news') {
@@ -164,7 +164,7 @@ export default {
 
     const page = PUBLIC_PAGES[path]
     if (page) {
-      return render(res, { title: page.title, description: page.description, canonical: `${SITE_URL}${path === '/' ? '/' : path}`, robots: 'index,follow,max-image-preview:large', type: 'website', image: DEFAULT_OG_IMAGE, ld: path === '/' ? organizationJsonLd() : [] }, 200)
+      return render(res, { title: page.title, description: page.description, canonical: `${SITE_URL}${path === '/' ? '/' : path}`, robots: 'index,follow,max-image-preview:large', type: 'website', image: DEFAULT_OG_IMAGE, ld: path === '/' ? organizationJsonLd() : pageJsonLd(path, page) }, 200)
     }
     if (isNoindex(path)) return render(res, { title: 'OddsBora', description: PUBLIC_PAGES['/'].description, canonical: `${SITE_URL}/`, robots: 'noindex,nofollow', type: 'website', image: DEFAULT_OG_IMAGE, ld: [] }, 200)
     return render(res, { title: 'Page not found | OddsBora', description: 'This page does not exist.', canonical: `${SITE_URL}/`, robots: 'noindex,nofollow', type: 'website', image: DEFAULT_OG_IMAGE, ld: [] }, 404)
