@@ -124,7 +124,7 @@ export default function AdminLayout() {
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900"><Radar size={18} className="keep text-emerald-400" /></div>
             <div className="min-w-0">
-              <p className="font-display text-sm font-bold leading-tight text-slate-900">Odds Bora <span className="text-emerald-600">Admin</span></p>
+              <p className="font-display text-sm font-bold leading-tight text-slate-900">OddsBora <span className="text-emerald-600">Admin</span></p>
               <p className="truncate text-[11px] text-slate-500">{isSuper ? 'Super admin' : 'Admin'}{user?.email ? ` · ${user.email}` : ''}</p>
             </div>
           </div>
