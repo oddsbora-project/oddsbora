@@ -16,7 +16,7 @@ const UL = ({ children }: { children: React.ReactNode }) => (
 // Brand: the operator's name, heading font with a green-to-blue gradient.
 const Brand = () => (
   <span className="whitespace-nowrap font-display font-bold bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent">
-    OddsBora Enterprises
+    S-Sports Ventures Capital
   </span>
 )
 // Key: a term or figure the reader should not miss (amber).
@@ -80,10 +80,10 @@ export default function PrivacyPolicy() {
   return (
     <LegalPageLayout
       title="Privacy Policy"
-      lastUpdated="12 December 2026"
+      lastUpdated="21 December 2026"
       intro={
         <>
-          This Privacy Policy explains how <Brand /> ('we', 'us', 'our') collects, uses, discloses, and protects
+          This Privacy Policy explains how <Brand /> ('we', 'us', 'our'), the company that develops, owns and manages the OddsBora platform, collects, uses, discloses, and protects
           personal data belonging to users of our website and services (the 'Service'), in accordance with Kenya's
           Data Protection Act, 2019 ('the Act'), the Data Protection (General) Regulations, 2021, and guidance
           issued by the Office of the Data Protection Commissioner ('ODPC').
@@ -94,7 +94,7 @@ export default function PrivacyPolicy() {
       <H2 id="introduction">Introduction</H2>
       <P>
         OddsBora is an AI-powered sports intelligence platform that provides probability models, market analysis,
-        and informational commentary on sporting fixtures. We are not a bookmaker and do not accept wagers.
+        sports news and informational commentary on sporting fixtures. OddsBora is developed and managed by <Brand />, a company with interests in sports, media and digital media. We are not a bookmaker and do not accept wagers.
         Because we process personal data of individuals in Kenya, and may process data of individuals outside
         Kenya who use our Service, we are committed to handling that data lawfully, fairly, and transparently, in
         line with the data protection principles set out in Section 25 of the Act.
@@ -106,14 +106,14 @@ export default function PrivacyPolicy() {
         through the Service.
       </P>
       <UL>
-        <li><Lead>Legal / trading name:</Lead> <Brand /> (a sole proprietorship registered in Kenya)</li>
-        <li><Lead>Registered address:</Lead> OddsBora operates remotely and does not maintain a public physical address.</li>
+        <li><Lead>Company:</Lead> <Brand />, the company behind OddsBora (trading as OddsBora)</li>
+        <li><Lead>Address:</Lead> We operate remotely and do not publish a physical address. Write to us at the email addresses below.</li>
         <li><Lead>ODPC registration number:</Lead> <Key>Not yet registered.</Key> This section will be updated with our registration number once registration with the ODPC is complete.</li>
         <li><Lead>Data Protection Officer contact:</Lead> <Key>dpo@oddsbora.co.ke</Key></li>
       </UL>
       <P>
         Under Section 18 of the Act, data controllers processing personal data (other than for purely personal or
-        household purposes) are generally required to register with the ODPC. OddsBora is preparing this
+        household purposes) are generally required to register with the ODPC. <Brand /> is preparing this
         registration and this policy will be updated with the registration number once it is issued.
       </P>
 
@@ -123,10 +123,11 @@ export default function PrivacyPolicy() {
         head={['Category', 'Examples']}
         rows={[
           ['Account data', 'Full name, email address, password (stored as a salted hash, never in plain text), username'],
-          ['Profile & preference data', 'Country, favorite teams/leagues, notification preferences, plan (BORA OPEN or BORA EDGE) and membership dates'],
+          ['Profile & preference data', 'Country, favorite teams/leagues, notification preferences, plan (RADA, SHIKA or MZITO) and membership dates'],
           ['Usage data', 'Pages viewed, matches favorited, features used, device/browser type, approximate location inferred from IP address'],
+          ['News activity', 'Comments, likes, shares and reports you make on news stories, and anonymous view counts for stories'],
           ['Communications data', 'Support requests, correspondence with us, audit logs of admin actions (for staff accounts only)'],
-          ['Payment data', 'Subscription/billing status for M-Pesa or SmartPay wallet payments. Wallet PINs and credentials are handled directly by those providers and are never stored on our servers.'],
+          ['Payment data', 'Subscription and billing status, and the phone number and receipt reference for M-Pesa payments made through our payment provider, Smartpay. Your M-Pesa PIN is entered on your phone and is never seen or stored by us.'],
           ['Cookies & similar technologies', 'See our Cookie Policy for full details.'],
         ]}
       />
@@ -144,7 +145,7 @@ export default function PrivacyPolicy() {
         head={['Purpose', 'Lawful Basis (Section 30)']}
         rows={[
           ['Creating and managing your account', 'Performance of a contract with you'],
-          ['Processing M-Pesa / SmartPay wallet payments for paid plans', 'Performance of a contract with you'],
+          ['Processing M-Pesa payments for paid plans through Smartpay', 'Performance of a contract with you'],
           ['Providing model predictions, signals, and the Markets page', 'Performance of a contract with you'],
           ['Sending transactional emails (password resets, account notices)', 'Performance of a contract with you / legitimate interest'],
           ['Sending optional marketing or product updates', 'Consent — you may withdraw this at any time'],
@@ -173,8 +174,9 @@ export default function PrivacyPolicy() {
           currently including Supabase (database, authentication) and Cloudflare (hosting, content delivery).
           These providers are contractually restricted from using your data for their own purposes.
         </li>
-        <li><Lead>AI and web-research providers</Lead>, used to research and analyse public match information. Only public match information (team names, competitions and kickoff times) is sent to them. Your personal data is not sent.</li>
-        <li><Lead>Payment providers</Lead> (M-Pesa, SmartPay), to process payments for paid plans.</li>
+        <li><Lead>AI and web-research providers</Lead>, used to research and analyse public match information. Only public match and news information (team names, competitions, fixtures and public articles) is sent to them. Your personal data is not sent.</li>
+        <li><Lead>Payment providers</Lead> (Smartpay and M-Pesa), to process payments for paid plans.</li>
+        <li><Lead>Social and video platforms</Lead> (WhatsApp, Facebook, X and YouTube). If you follow our links or play an embedded video, that platform may collect data under its own privacy policy.</li>
         <li><Lead>Regulators or law enforcement</Lead>, where we are legally compelled to disclose data.</li>
         <li><Lead>A successor entity</Lead>, in the event of a change in how the business is structured or operated, subject to equivalent privacy protections.</li>
       </UL>
