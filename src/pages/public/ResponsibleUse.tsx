@@ -28,7 +28,7 @@ const PROMISES = [
   { i: <ShieldCheck size={18} />, t: 'No guarantees, ever', d: 'We never promise wins or profit. Model and past performance do not guarantee future results.' },
   { i: <Ban size={18} />, t: 'No pressure tactics', d: 'No fake testimonials, invented winning records, false urgency or countdown timers to push you into paying.' },
   { i: <Wallet size={18} />, t: 'Not a bookmaker', d: 'We do not take bets or handle betting money. We publish analysis for information only.' },
-  { i: <Clock size={18} />, t: 'Short, low-cost passes', d: 'BORA EDGE is a 7-day pass at KSh 59, so you are never tied into a long commitment.' },
+  { i: <Clock size={18} />, t: 'Short passes, no lock-in', d: 'Paid plans are short passes, never long contracts, so you are never tied into a long commitment.' },
   { i: <Trash2 size={18} />, t: 'Leave whenever you like', d: 'You can delete your account at any time from your profile. No questions, no hoops.' },
 ]
 
