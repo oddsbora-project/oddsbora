@@ -66,10 +66,10 @@ export default function CookiePolicy() {
   return (
     <LegalPageLayout
       title="Cookie Policy"
-      lastUpdated="12 December 2026"
+      lastUpdated="21 December 2026"
       intro={
         <>
-          This Cookie Policy explains how <Brand /> uses cookies and similar technologies, and the choices
+          This Cookie Policy explains how OddsBora, developed and managed by S-Sports Ventures Capital, uses cookies and similar technologies, and the choices
           available to you, in line with Kenya's Data Protection Act, 2019 and the Data Protection (General)
           Regulations, 2021, which require that non-essential cookies only be set with your informed,
           freely-given consent.
@@ -115,6 +115,9 @@ export default function CookiePolicy() {
           ['sb-access-token', 'Keeps you signed in to your account (set by Supabase Auth)', 'Strictly necessary', 'Session / short-lived'],
           ['sb-refresh-token', 'Silently renews your session without requiring re-login', 'Strictly necessary', 'Persistent — until logout or expiry'],
           ['ob-date-pref', "Remembers the date you last selected on the Markets page, so it's still selected next time you visit", 'Functional — requires consent', 'Persistent — until you clear it or decline functional cookies in Cookie Settings'],
+          ['oddsbora-sid', 'A random anonymous ID that lets us count each story view and like once per visitor. It holds no personal details', 'Functional', 'Persistent — until you clear your browser data'],
+          ['oddsbora-pending-pay', 'Remembers an M-Pesa payment you have just started, so your plan can be confirmed if you leave the page', 'Strictly necessary', 'Until the payment is confirmed or times out'],
+          ['Festive and theme settings', 'Remember a seasonal intro you have already seen and a cached copy of the current site theme', 'Functional', 'Session, or until the theme changes'],
         ]}
       />
       <P>
@@ -125,7 +128,7 @@ export default function CookiePolicy() {
       <H2 id="third-party">Third-Party Cookies</H2>
       <P>
         Some cookies may be set by third-party services we rely on to operate the Service, such as our hosting
-        provider for security and performance purposes. We do not currently use third-party advertising networks.
+        provider (Cloudflare) for security and performance purposes, and YouTube when you play an embedded video. Following our WhatsApp, Facebook, X or YouTube links takes you to those platforms, which set their own cookies. We do not currently use third-party advertising networks.
         If this changes, this policy and our consent mechanism will be updated accordingly.
       </P>
 
