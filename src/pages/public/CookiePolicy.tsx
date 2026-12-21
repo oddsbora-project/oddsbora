@@ -15,7 +15,7 @@ const UL = ({ children }: { children: React.ReactNode }) => (
 )
 const Brand = () => (
   <span className="whitespace-nowrap font-display font-bold bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent">
-    OddsBora
+    S-Sports Ventures Capital
   </span>
 )
 const Key = ({ children }: { children: React.ReactNode }) => (
@@ -69,7 +69,7 @@ export default function CookiePolicy() {
       lastUpdated="21 December 2026"
       intro={
         <>
-          This Cookie Policy explains how OddsBora, developed and managed by S-Sports Ventures Capital, uses cookies and similar technologies, and the choices
+          This Cookie Policy explains how <Brand /> ('we', 'us', 'our'), the owner and operator of OddsBora, uses cookies and similar technologies, and the choices
           available to you, in line with Kenya's Data Protection Act, 2019 and the Data Protection (General)
           Regulations, 2021, which require that non-essential cookies only be set with your informed,
           freely-given consent.
