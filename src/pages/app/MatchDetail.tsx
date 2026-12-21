@@ -65,7 +65,7 @@ export default function MatchDetail() {
               <div><p className="text-white/40 text-xs">Model probability</p><p className="font-bold">{formatPct(p.model_probability)}</p></div>
               <div><p className="text-white/40 text-xs">Market probability</p><p className="font-bold">{formatPct(p.market_probability)}</p></div>
               <div><p className="text-white/40 text-xs">Edge</p><p className="font-bold">{formatEdge(p.edge)}</p></div>
-              <div><p className="text-white/40 text-xs">Odds at publication</p><p className="font-bold">{p.odds_at_publication ?? '—'}</p></div>
+              <div><p className="text-white/40 text-xs">Odds at publication</p><p className="font-bold">{p.odds_at_publication ?? 'N/A'}</p></div>
             </div>
             <div className="flex gap-4 text-xs">
               <span>Confidence: <span className={p.confidence ? CONFIDENCE_COLORS[p.confidence] : ''}>{p.confidence ?? '—'}</span></span>
