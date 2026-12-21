@@ -5,7 +5,7 @@ export default function EditorialPolicy() {
     <article className="mx-auto max-w-3xl px-4 py-8 md:py-12">
       <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">Newsroom standards</p>
       <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-950 md:text-4xl">Editorial policy, corrections and AI use</h1>
-      <p className="mt-3 text-base leading-relaxed text-slate-600">The OddsBora newsroom, run by S-Sports Ventures Capital, publishes football and sports news. This page sets out how stories are made and how we deal with mistakes.</p>
+      <p className="mt-3 text-base leading-relaxed text-slate-600">The OddsBora newsroom, operated by S-Sports Ventures Capital, publishes football and sports news. This page sets out how stories are made and how we deal with mistakes.</p>
 
       <section className="mt-8">
         <h2 className="font-display text-xl font-bold text-navy-950">Sourcing and attribution</h2>
