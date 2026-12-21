@@ -8,7 +8,7 @@ export const SITE_URL = 'https://oddsbora.co.ke'
 export const SITE_NAME = 'OddsBora'
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`
 
-export interface PageSeo { title: string; description: string; robots?: 'index' | 'noindex'; type?: 'website' | 'article' }
+export interface PageSeo { title: string; description: string; robots?: 'index' | 'noindex'; type?: 'website' | 'article'; modified?: string }
 
 /** Public, indexable pages. */
 export const PUBLIC_PAGES: Record<string, PageSeo> = {
@@ -39,18 +39,20 @@ export const PUBLIC_PAGES: Record<string, PageSeo> = {
   '/methodology': {
     title: 'Football Analysis Methodology | How OddsBora Calculates Probabilities',
     description: 'How OddsBora researches football matches, what model probability and edge mean, how results are settled and what the limits of any prediction are.',
+    modified: '2026-12-21',
   },
   '/editorial-policy': {
     title: 'Editorial Policy, Corrections and AI Use | OddsBora',
     description: 'How OddsBora newsroom stories are researched, sourced, reviewed and corrected, and how AI is used under human editorial oversight.',
+    modified: '2026-12-21',
   },
   '/responsible-use': {
     title: 'Responsible Use and 18+ Notice | OddsBora',
     description: 'OddsBora is for adults aged 18 and over. Information on responsible use and where to get help.',
   },
-  '/privacy-policy': { title: 'Privacy Policy | OddsBora', description: 'How OddsBora collects, uses and protects your personal data.' },
-  '/terms-of-service': { title: 'Terms of Service | OddsBora', description: 'The terms that apply when you use OddsBora.' },
-  '/cookie-policy': { title: 'Cookie Policy | OddsBora', description: 'The cookies OddsBora uses and how to control them.' },
+  '/privacy-policy': { title: 'Privacy Policy | OddsBora', description: 'How OddsBora, owned and operated by S-Sports Ventures Capital, collects, uses and protects your personal data under Kenya\'s Data Protection Act.', modified: '2026-12-21' },
+  '/terms-of-service': { title: 'Terms of Service | OddsBora', description: 'The terms that apply when you use OddsBora: eligibility, plans and payments, acceptable use, and how your account can be closed.', modified: '2026-12-21' },
+  '/cookie-policy': { title: 'Cookie Policy | OddsBora', description: 'The cookies and similar technologies OddsBora uses, why we use them, and how to manage your cookie choices.', modified: '2026-12-21' },
 }
 
 /** Pages that exist but must not be indexed (sign-in flows, member and admin areas). */
@@ -77,8 +79,19 @@ export function organizationJsonLd() {
     {
       '@context': 'https://schema.org', '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL,
       logo: { '@type': 'ImageObject', url: `${SITE_URL}/oddsbora-logo.png` }, sameAs: SOCIAL_PROFILES,
+      parentOrganization: { '@type': 'Organization', name: 'S-Sports Ventures Capital' },
       description: 'AI sports intelligence platform publishing football match analysis and sports news from Kenya.',
     },
     { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: SITE_URL, name: SITE_NAME, inLanguage: 'en-KE', publisher: { '@id': `${SITE_URL}/#organization` } },
   ]
+}
+
+/** Structured data for a plain page: tells search engines what the page is, who publishes it and when it last changed. */
+export function pageJsonLd(path: string, page: PageSeo) {
+  const url = `${SITE_URL}${path === '/' ? '/' : path}`
+  return [{
+    '@context': 'https://schema.org', '@type': 'WebPage', '@id': `${url}#webpage`, url, name: page.title, description: page.description, inLanguage: 'en-KE',
+    isPartOf: { '@id': `${SITE_URL}/#website` }, publisher: { '@id': `${SITE_URL}/#organization` },
+    ...(page.modified ? { dateModified: page.modified } : {}),
+  }]
 }
