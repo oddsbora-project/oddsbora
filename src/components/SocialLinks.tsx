@@ -55,11 +55,12 @@ export function SocialRow({ size = 40, onDark = false, label, className = '' }: 
  * so the menu never needs scrolling.
  */
 export function SocialHandles({ onDark = false }: { onDark?: boolean }) {
-  // Below these screen heights the text drops away and only the evenly spread icons remain.
+  // Three steps by screen height: platform name plus handle, then handle only, then icons only.
+  const tall = onDark ? '[@media(max-height:829px)]:hidden' : '[@media(max-height:879px)]:hidden'
+  const short = onDark ? '[@media(max-height:719px)]:hidden' : '[@media(max-height:769px)]:hidden'
   const grid = onDark
-    ? 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:829px)]:flex [@media(max-height:829px)]:justify-between'
-    : 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:879px)]:flex [@media(max-height:879px)]:justify-between'
-  const hide = onDark ? '[@media(max-height:829px)]:hidden' : '[@media(max-height:879px)]:hidden'
+    ? 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:719px)]:flex [@media(max-height:719px)]:justify-between'
+    : 'grid grid-cols-2 gap-x-3 gap-y-2.5 [@media(max-height:769px)]:flex [@media(max-height:769px)]:justify-between'
   return (
     <div className={grid}>
       {SOCIALS.map((s) => (
@@ -68,8 +69,8 @@ export function SocialHandles({ onDark = false }: { onDark?: boolean }) {
             style={{ backgroundColor: s.color, boxShadow: onDark && s.key === 'x' ? '0 0 0 1px rgba(255,255,255,.35)' : undefined }}>
             <Glyph s={s} size={18} />
           </span>
-          <span className={`min-w-0 leading-tight ${hide}`}>
-            <span className={`block truncate text-[10px] font-semibold uppercase tracking-wider ${onDark ? 'text-white/45' : 'text-navy-950/45'}`}>{s.key === 'whatsapp' ? 'WhatsApp' : s.name}</span>
+          <span className={`min-w-0 leading-tight ${short}`}>
+            <span className={`block truncate text-[10px] font-semibold uppercase tracking-wider ${onDark ? 'text-white/45' : 'text-navy-950/45'} ${tall}`}>{s.key === 'whatsapp' ? 'WhatsApp' : s.name}</span>
             <span className={`block truncate text-[13px] font-semibold ${onDark ? 'text-white/85' : 'text-navy-950/85'}`}>{s.handle}</span>
           </span>
         </a>
