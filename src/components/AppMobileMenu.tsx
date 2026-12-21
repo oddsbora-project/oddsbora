@@ -153,6 +153,8 @@ export default function AppMobileMenu({ open, onClose }: AppMobileMenuProps) {
             ))}
           </div>
 
+          <p className="px-5 pb-3 text-center text-[10px] leading-relaxed text-white/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
+
           <div className="px-5 pb-2">
             <Link
               to="/delete-account"
