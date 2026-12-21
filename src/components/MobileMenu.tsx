@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { X, Home, Sparkles, Compass, BarChart3, Newspaper, Info, ShieldCheck, LogIn, UserPlus } from 'lucide-react'
+import { X, Home, Sparkles, Compass, BarChart3, Newspaper, Info, ShieldCheck, LogIn, UserPlus, ChevronRight } from 'lucide-react'
 import OddsBoraLogo from './OddsBoraLogo' // Import the new logo component
 import { SocialRow } from '@/components/SocialLinks'
 import MenuLegal from '@/components/MenuLegal'
@@ -59,8 +59,8 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto relative pb-3">
-          <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+        <nav className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div>
             {MENU_ITEMS.map((item, i) => {
               const Icon = item.icon
               return (
@@ -68,39 +68,37 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center gap-2.5 rounded-xl border border-black/10 bg-white/70 px-2.5 py-2 text-[13px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03] active:scale-[0.98]"
-                  style={{
-                    opacity: itemsIn ? 1 : 0,
-                    transform: itemsIn ? 'translateY(0)' : 'translateY(8px)',
-                    transitionDelay: `${i * 35}ms`,
-                  }}
+                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
+                  style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.bg}`}>
-                    <Icon size={16} className={item.fg} />
+                  <span className="flex items-center gap-3">
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${item.bg}`}>
+                      <Icon size={16} className={item.fg} />
+                    </span>
+                    {item.label}
                   </span>
-                  <span className="truncate">{item.label}</span>
+                  <ChevronRight size={15} className="text-navy-950/25 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
               )
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 px-4 pt-3">
-            <Link to="/login" onClick={onClose} className="flex items-center justify-center gap-2 rounded-xl border border-black/10 bg-white py-2.5 text-[13px] font-bold text-navy-950">
-              <LogIn size={16} className="text-navy-950/60" /> Log in
-            </Link>
-            <Link to="/register" onClick={onClose} className="flex items-center justify-center gap-2 rounded-xl bg-signal-green py-2.5 text-[13px] font-bold text-navy-950">
-              <UserPlus size={16} /> Create account
-            </Link>
+          <div className="mt-auto space-y-2.5 pt-3 pb-2.5">
+            <div className="grid grid-cols-2 gap-2 px-5">
+              <Link to="/login" onClick={onClose} className="flex items-center justify-center gap-2 rounded-xl border border-black/10 bg-white py-2.5 text-[13px] font-bold text-navy-950">
+                <LogIn size={16} className="text-navy-950/60" /> Log in
+              </Link>
+              <Link to="/register" onClick={onClose} className="flex items-center justify-center gap-2 rounded-xl bg-signal-green py-2.5 text-[13px] font-bold text-navy-950">
+                <UserPlus size={16} /> Create account
+              </Link>
+            </div>
+            <div className="flex items-center justify-between gap-3 px-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow OddsBora</p>
+              <SocialRow size={30} />
+            </div>
+            <MenuLegal onClose={onClose} />
+            <p className="px-5 text-center text-[10px] leading-snug text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
           </div>
-
-          <div className="flex items-center justify-between gap-3 px-5 pt-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow us</p>
-            <SocialRow size={32} />
-          </div>
-
-          <MenuLegal onClose={onClose} />
-
-          <p className="px-5 pt-3 text-center text-[10px] leading-snug text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
         </nav>
       </div>
     </div>
