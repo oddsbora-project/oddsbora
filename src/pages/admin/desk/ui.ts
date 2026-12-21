@@ -9,7 +9,7 @@ export const bDark = `${b} bg-slate-900 text-[#fff] hover:bg-slate-800`
 export const hd = 'text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500'
 
 export const MARKET_NAME: Record<string, string> = {
-  MATCH_WINNER: 'Match result (1X2)', DOUBLE_CHANCE: 'Double chance', BTTS: 'Both teams to score', OVER_UNDER_2_5: 'Over / under 2.5 goals', DRAW_NO_BET: 'Draw no bet',
+  MATCH_WINNER: 'Match result (1X2)', DOUBLE_CHANCE: 'Double chance', BTTS: 'Both teams to score', OVER_UNDER_1_5: 'Over / under 1.5 goals', OVER_UNDER_2_5: 'Over / under 2.5 goals', DRAW_NO_BET: 'Draw no bet',
 }
 
 const tz = 'Africa/Nairobi'
