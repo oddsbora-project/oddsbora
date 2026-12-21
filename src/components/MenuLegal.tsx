@@ -17,7 +17,7 @@ export default function MenuLegal({ onClose, onDark = false, roomy = false }: { 
       <ul className={`divide-y border-y ${onDark ? 'divide-white/10 border-white/10' : 'divide-black/10 border-black/10'}`}>
         {LEGAL_LINKS.map((l) => (
           <li key={l.to}>
-            <Link to={l.to} onClick={onClose} className={`flex items-center justify-between ${roomy ? 'py-1.5' : 'py-1'} text-[13px] font-medium transition-colors ${onDark ? 'text-white/70 hover:text-white' : 'text-navy-950/70 hover:text-navy-950'}`}>
+            <Link to={l.to} onClick={onClose} className={`flex items-center justify-between ${roomy ? 'py-1.5' : 'py-1'} ${onDark ? '[@media(max-height:771px)]:py-0.5' : '[@media(max-height:831px)]:py-0.5'} text-[13px] font-medium transition-colors ${onDark ? 'text-white/70 hover:text-white' : 'text-navy-950/70 hover:text-navy-950'}`}>
               {l.label}
               <ChevronRight size={14} className={onDark ? 'text-white/25' : 'text-navy-950/25'} />
             </Link>
