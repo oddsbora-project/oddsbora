@@ -17,7 +17,7 @@ const UL = ({ children }: { children: React.ReactNode }) => (
 // Brand: the operator's name always appears in the heading font with a green-to-blue gradient.
 const Brand = () => (
   <span className="whitespace-nowrap font-display font-bold bg-gradient-to-r from-emerald-600 to-sky-600 bg-clip-text text-transparent">
-    OddsBora Enterprises
+    S-Sports Ventures Capital
   </span>
 )
 // Key: a term the reader should not miss (amber).
@@ -89,11 +89,11 @@ export default function TermsOfService() {
   return (
     <LegalPageLayout
       title="Terms of Service"
-      lastUpdated="12 December 2026"
+      lastUpdated="21 December 2026"
       intro={
         <>
           These Terms of Service ('Terms') govern your access to and use of OddsBora (the 'Service'). The Service is
-          operated by <Brand />, a sole proprietorship in Kenya ('OddsBora', 'we', 'us'). By creating an account or
+          developed, owned and managed by <Brand />, a company with interests in sports, media and digital media ('OddsBora', 'we', 'us'). By creating an account or
           using the Service, you agree to be bound by these Terms. Please read them carefully.
         </>
       }
@@ -149,22 +149,23 @@ export default function TermsOfService() {
       <Table
         head={['Plan', 'Price', 'Access period']}
         rows={[
-          ['BORA OPEN', 'KES 0', 'Ongoing. Up to 3 public match analyses per day'],
-          ['BORA EDGE', 'KES 59', '7 days. All published match analyses (up to 6 per day), full reports and the members-only archive'],
+          ['RADA', 'KES 0', 'Ongoing. Up to 2 full match analyses per day, the public analysis feed and the track record'],
+          ['SHIKA', 'KES 49', '24 hours from payment. Up to 4 full match analyses per day and the members-only archive'],
+          ['MZITO', 'KES 149', '7 days from payment. Up to 6 full match analyses per day and the members-only archive'],
         ]}
       />
       <UL>
         <li>
-          <Lead>Payment methods.</Lead> Payments are made in Kenyan Shillings (KES) through <Key>M-Pesa</Key> or{' '}
-          <Key>SmartPay wallet</Key>. Payments are processed by those third-party providers, whose own terms apply.
-          We do not store your M-Pesa PIN or wallet credentials.
+          <Lead>Payment methods.</Lead> Payments are made in Kenyan Shillings (KES) through <Key>M-Pesa</Key>,
+          processed by our payment provider <Key>Smartpay</Key>. Those third-party providers' own terms apply.
+          We never see or store your M-Pesa PIN.
         </li>
         <li>
-          <Lead>Access period.</Lead> BORA EDGE gives you access to its features for the period you have paid
-          for. When that period ends, your account returns to BORA OPEN unless you purchase again. BORA EDGE access may also be granted by us manually.
+          <Lead>Access period.</Lead> SHIKA and MZITO give you access to their features for the period you have paid
+          for. When that period ends, your account returns to RADA unless you purchase again. Paid access may also be granted by us manually.
         </li>
         <li>
-          <Lead>BORA OPEN.</Lead> BORA OPEN is free. Its features are limited and may change from time to time. The number of analyses published each day is a maximum, not a promise: on some days fewer, or none, may be published.
+          <Lead>RADA.</Lead> RADA is free. Its features are limited and may change from time to time. The number of analyses published each day is a maximum, not a promise: on some days fewer, or none, may be published.
         </li>
         <li>
           <Lead>Price changes.</Lead> We may change plan prices. Changes apply only to purchases made after the
@@ -172,7 +173,7 @@ export default function TermsOfService() {
         </li>
       </UL>
       <Callout>
-        <Key>No refunds.</Key> OddsBora is a pay-as-you-use service. All payments are final and{' '}
+        <Key>No refunds.</Key> OddsBora plans are short, pay-as-you-go passes. All payments are final and{' '}
         <Key>non-refundable</Key>. This includes situations where you stop using the Service, close or delete your
         account, or are otherwise unable to use a paid plan before its period ends. There is no cancellation
         process for a period you have already paid for, and cancelling or deleting your account does not entitle
@@ -232,7 +233,7 @@ export default function TermsOfService() {
 
       <H2 id="liability">11. Limitation of Liability</H2>
       <Important>
-        To the maximum extent permitted by law, <Brand /> and its owner, employees, and agents shall not be liable
+        To the maximum extent permitted by law, <Brand /> and its directors, employees, and agents shall not be liable
         for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits, data, or
         goodwill, arising from your use of the Service or reliance on any content provided through it, including
         any losses incurred through third-party betting activity undertaken after viewing Service content.
@@ -294,8 +295,7 @@ export default function TermsOfService() {
 
       <H2 id="contact">17. Contact</H2>
       <P>
-        <Brand /> is a sole proprietorship in Kenya. The business operates remotely and does not maintain a public
-        physical address. Questions about these Terms can be sent to{' '}
+        OddsBora is developed and managed by <Brand />, a company with interests in sports, media and digital media. We operate remotely and do not publish a physical address. Questions about these Terms can be sent to{' '}
         <a href="mailto:terms@oddsbora.co.ke" className="text-signal-green font-semibold hover:underline">
           terms@oddsbora.co.ke
         </a>
