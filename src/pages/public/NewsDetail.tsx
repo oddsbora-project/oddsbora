@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Clock, MessageCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import YouTubePlayer from '@/components/YouTubePlayer'
+import MediaFigure from '@/components/news/MediaFigure'
 import { ARTICLE_COLS, type Article, type Source, articlePath, fmtDate, useCategories, viewerSession } from '@/lib/news'
-import { ArticleBody, Comments, LikeButton, NewsCard, ShareBar, SourceList, Thumb } from '@/components/news/NewsParts'
+import { ArticleBody, Comments, LikeButton, NewsCard, ShareBar, SourceList } from '@/components/news/NewsParts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -76,10 +76,14 @@ export default function NewsDetail() {
       author: { '@type': 'Organization', name: a.author_name || 'OddsBora Editorial' },
       publisher: { '@type': 'Organization', name: 'OddsBora', logo: { '@type': 'ImageObject', url: `${window.location.origin}/oddsbora-logo.png` } },
       mainEntityOfPage: url,
+      ...(a.tags?.length ? { keywords: [a.seo_keyword, ...a.tags].filter(Boolean).join(', ') } : a.seo_keyword ? { keywords: a.seo_keyword } : {}),
+      ...(cat?.name ? { articleSection: cat.name } : {}),
+      ...(a.correction_note ? { correction: a.correction_note } : {}),
+      ...(a.media_type === 'youtube' && a.youtube_video_id ? { video: { '@type': 'VideoObject', name: a.video_title || a.headline, description: a.video_caption || desc, thumbnailUrl: [img], uploadDate: a.video_published_at || a.published_at, embedUrl: `https://www.youtube.com/embed/${a.youtube_video_id}`, ...(a.video_source_url ? { url: a.video_source_url } : {}), ...(a.video_creator ? { author: { '@type': 'Organization', name: a.video_creator, ...(a.video_creator_url ? { url: a.video_creator_url } : {}) } } : {}) } } : {}),
     })
     document.head.appendChild(ld)
     return () => { document.title = prev; ld.remove() }
-  }, [a])
+  }, [a, cat?.name])
 
   if (state === 'loading') return <div className="mx-auto max-w-3xl px-4 py-10"><div className="h-8 w-2/3 animate-pulse rounded bg-black/5" /><div className="mt-6 aspect-video animate-pulse rounded-2xl bg-black/5" /></div>
   if (state === 'missing' || !a) return (
@@ -109,22 +113,16 @@ export default function NewsDetail() {
       </div>
 
       <div className="mt-6">
-        {a.media_type === 'youtube' && a.youtube_video_id ? (
-          <YouTubePlayer videoUrl={`https://www.youtube.com/watch?v=${a.youtube_video_id}`} title={a.headline} />
-        ) : a.media_type === 'video' && a.video_url ? (
-          <div className="relative overflow-hidden rounded-2xl bg-black">
-            <video src={a.video_url} poster={a.featured_image_url ?? undefined} controls playsInline preload="metadata" className="aspect-video w-full" />
-            <img src="/email-logo.png" alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/oddsbora-logo.png' }} className="pointer-events-none absolute right-3 top-3 h-7 w-auto opacity-80" />
-          </div>
-        ) : a.featured_image_url ? (
-          <figure>
-            <img src={a.featured_image_url} alt={a.featured_image_alt || a.headline} className="w-full rounded-xl object-cover" />
-            {(a.image_caption || a.image_credit) && <figcaption className="mt-2 text-xs text-slate-500">{a.image_caption}{a.image_caption && a.image_credit ? ' · ' : ''}{a.image_credit && <span>Photo: {a.image_credit}</span>}</figcaption>}
-          </figure>
-        ) : <Thumb a={a} className="aspect-video rounded-2xl" />}
+        <MediaFigure a={a} />
       </div>
 
       <div className="mt-8"><ArticleBody content={a.content} /></div>
+      {a.correction_note && (
+        <aside className="mx-auto mt-6 max-w-[68ch] rounded-lg border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider">Correction{a.corrected_at ? ` · ${fmtDate(a.corrected_at)}` : ''}</p>
+          <p className="mt-1">{a.correction_note}</p>
+        </aside>
+      )}
       <SourceList sources={sources} />
 
       {a.tags?.length > 0 && <div className="mx-auto mt-6 flex max-w-[68ch] flex-wrap gap-2">{a.tags.map((t) => <span key={t} className="rounded-full bg-black/5 px-3 py-1 text-[11px] font-semibold text-slate-600">#{t}</span>)}</div>}
