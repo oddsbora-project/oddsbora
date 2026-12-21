@@ -83,8 +83,8 @@ export default function PrivacyPolicy() {
       lastUpdated="21 December 2026"
       intro={
         <>
-          This Privacy Policy explains how <Brand /> ('we', 'us', 'our'), the company that develops, owns and manages the OddsBora platform, collects, uses, discloses, and protects
-          personal data belonging to users of our website and services (the 'Service'), in accordance with Kenya's
+          This Privacy Policy explains how <Brand /> ('we', 'us', 'our') collects, uses, discloses, and protects
+          personal data belonging to users of the OddsBora website and services (the 'Service'), in accordance with Kenya's
           Data Protection Act, 2019 ('the Act'), the Data Protection (General) Regulations, 2021, and guidance
           issued by the Office of the Data Protection Commissioner ('ODPC').
         </>
@@ -94,7 +94,7 @@ export default function PrivacyPolicy() {
       <H2 id="introduction">Introduction</H2>
       <P>
         OddsBora is an AI-powered sports intelligence platform that provides probability models, market analysis,
-        sports news and informational commentary on sporting fixtures. OddsBora is developed and managed by <Brand />, a company with interests in sports, media and digital media. We are not a bookmaker and do not accept wagers.
+        sports news and informational commentary on sporting fixtures. OddsBora is owned and operated by <Brand />, a company that operates digital platforms, with interests in sports news, sports activities and digital media. We are not a bookmaker and do not accept wagers.
         Because we process personal data of individuals in Kenya, and may process data of individuals outside
         Kenya who use our Service, we are committed to handling that data lawfully, fairly, and transparently, in
         line with the data protection principles set out in Section 25 of the Act.
