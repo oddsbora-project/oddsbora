@@ -68,7 +68,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-2 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
+                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1.5 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
                   style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
                   <span className="flex items-center gap-3">
@@ -87,7 +87,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
             <MenuLegal onClose={onClose} roomy />
           </div>
 
-          <div className="space-y-3 px-5 pt-5 pb-3">
+          <div className="px-5 pt-4">
             <div className="grid grid-cols-2 gap-2">
               <Link to="/login" onClick={onClose} className="flex items-center justify-center gap-2 rounded-xl border border-black/10 bg-white py-2.5 text-[13px] font-bold text-navy-950">
                 <LogIn size={16} className="text-navy-950/60" /> Log in
@@ -96,12 +96,14 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                 <UserPlus size={16} /> Create account
               </Link>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow OddsBora</p>
-              <SocialRow size={32} />
-            </div>
-            <p className="text-center text-[10px] leading-snug text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
           </div>
+
+          <div className="px-5 pt-4">
+            <p className="pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow OddsBora</p>
+            <SocialRow size={36} className="w-full justify-between" />
+          </div>
+
+          <p className="mt-auto px-5 pt-5 pb-3 text-center text-[10px] leading-snug text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
         </nav>
       </div>
     </div>
