@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { X, Home, Sparkles, Compass, BarChart3, Newspaper, Info, ShieldCheck, LogIn, UserPlus, ChevronRight } from 'lucide-react'
 import OddsBoraLogo from './OddsBoraLogo' // Import the new logo component
-import { SocialRow } from '@/components/SocialLinks'
+import { SocialHandles } from '@/components/SocialLinks'
 import MenuLegal from '@/components/MenuLegal'
 
 interface MobileMenuProps {
@@ -59,7 +59,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
           </button>
         </div>
 
-        <nav className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <nav className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-2">
           <div>
             {MENU_ITEMS.map((item, i) => {
               const Icon = item.icon
@@ -68,7 +68,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
-                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1.5 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
+                  className="group flex items-center justify-between gap-3 border-b border-black/5 px-5 py-1.5 [@media(min-height:880px)]:py-2.5 [@media(max-height:831px)]:py-0.5 text-[14px] font-semibold text-navy-950 transition-all duration-300 ease-out hover:bg-black/[0.03]"
                   style={{ opacity: itemsIn ? 1 : 0, transform: itemsIn ? 'translateX(0)' : 'translateX(12px)', transitionDelay: `${i * 30}ms` }}
                 >
                   <span className="flex items-center gap-3">
@@ -100,7 +100,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
 
           <div className="px-5 pt-4">
             <p className="pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-navy-950/40">Follow OddsBora</p>
-            <SocialRow size={36} className="w-full justify-between" />
+            <SocialHandles />
           </div>
 
           <p className="mt-auto px-5 pt-5 pb-3 text-center text-[10px] leading-snug text-navy-950/40">© 2026 S-Sports Ventures Capital. All rights reserved.</p>
