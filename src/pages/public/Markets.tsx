@@ -35,6 +35,7 @@ interface Report {
   featured_model_prob: number | null
   featured_market_prob: number | null
   featured_odds: number | null
+  pick_source?: 'ai' | 'admin'
   edge: number | null
   confidence: 'HIGH' | 'MEDIUM' | 'LOW'
   risk: string
@@ -278,6 +279,7 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
           <div className="flex items-center justify-between gap-2 mb-2">
             <p className="text-sm font-semibold text-signal-green truncate">{r.featured_selection ?? 'No featured selection'}</p>
             <span className="flex items-center gap-1.5 shrink-0">
+              {r.pick_source === 'admin' && <span className="text-[9px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Editor's pick</span>}
               {isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-violet-100 text-violet-700 px-2 py-0.5 rounded-full">Admin view</span>}
               {r.visibility === 'MEMBERS_ONLY' ? <span className="text-[9px] font-bold uppercase tracking-wide bg-navy-950 text-signal-green px-2 py-0.5 rounded-full">Premium</span> : isAdmin && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Public</span>}
             </span>
@@ -285,12 +287,12 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
           {r.featured_selection ? (
             <div className="grid grid-cols-4 gap-2">
               <Metric label="Model" value={r.featured_model_prob != null ? `${r.featured_model_prob}%` : '—'} tone="text-signal-green" />
-              <Metric label="Market" value={r.featured_market_prob != null ? `${r.featured_market_prob}%` : '—'} />
-              <Metric label="Edge" value={r.edge != null ? `${sign(r.edge)} pts` : '—'} tone={r.edge != null && r.edge > 0 ? 'text-emerald-600' : 'text-slate-500'} />
-              <Metric label="Odds" value={r.featured_odds != null ? String(r.featured_odds) : '—'} />
+              <Metric label="Market" value={r.featured_market_prob != null ? `${r.featured_market_prob}%` : 'N/A'} />
+              <Metric label="Edge" value={r.edge != null ? `${sign(r.edge)} pts` : 'N/A'} tone={r.edge != null && r.edge > 0 ? 'text-emerald-600' : 'text-slate-500'} />
+              <Metric label="Odds" value={r.featured_odds != null ? String(r.featured_odds) : 'N/A'} />
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No odds were available, so no edge is shown.</p>
+            <p className="text-xs text-slate-500">No pick has been published for this match.</p>
           )}
         </div>
 
@@ -344,7 +346,7 @@ function ReportCard({ r, result, index, isAdmin, form }: { r: Report; result?: s
                   <div className="rounded-xl border border-black/5 bg-slate-50 p-3">
                     <p className="text-xs font-semibold text-navy-950 mb-2">Model view across markets</p>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
-                      {([['MATCH_WINNER', 'home', `${m.home.name} win`], ['MATCH_WINNER', 'draw', 'Draw'], ['MATCH_WINNER', 'away', `${m.away.name} win`], ['DOUBLE_CHANCE', 'x1', `${m.home.name} or draw`], ['DOUBLE_CHANCE', 'x2', `${m.away.name} or draw`], ['BTTS', 'yes', 'Both teams to score'], ['OVER_UNDER_2_5', 'over', 'Over 2.5 goals']] as const).map(([mk, k, l]) => {
+                      {([['MATCH_WINNER', 'home', `${m.home.name} win`], ['MATCH_WINNER', 'draw', 'Draw'], ['MATCH_WINNER', 'away', `${m.away.name} win`], ['DOUBLE_CHANCE', 'x1', `${m.home.name} or draw`], ['DOUBLE_CHANCE', 'x2', `${m.away.name} or draw`], ['BTTS', 'yes', 'Both teams to score'], ['OVER_UNDER_1_5', 'over', 'Over 1.5 goals'], ['OVER_UNDER_2_5', 'over', 'Over 2.5 goals']] as const).map(([mk, k, l]) => {
                         const v = r.markets?.probabilities?.[mk]?.[k]
                         return v == null ? null : <div key={mk + k} className="flex justify-between gap-2"><span className="truncate">{l}</span><b className="text-navy-950 tabular-nums">{v}%</b></div>
                       })}
@@ -425,7 +427,7 @@ export default function Markets() {
     const rep = await supabase
       .from('analysis_reports')
       .select(`id, visibility, prob_home, prob_draw, prob_away, featured_selection, featured_model_prob, featured_market_prob,
-        featured_odds, edge, confidence, risk, summary, editorial_summary, researched_at, published_at, markets,
+        featured_odds, pick_source, edge, confidence, risk, summary, editorial_summary, researched_at, published_at, markets,
         match:matches!inner(id, kickoff_at, status, home_score, away_score,
           home:teams!matches_home_team_id_fkey(name, logo_url), away:teams!matches_away_team_id_fkey(name, logo_url),
           league:leagues(name, country, logo_url))`)
